@@ -1,14 +1,58 @@
-import { CobrosDeHoy } from "./pages/CobrosDeHoy";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { Layout } from "./app/Layout";
+import { ToastProvider } from "./app/toasts";
+import { useAuth } from "./auth/AuthProvider";
+import { Login } from "./auth/Login";
+import { Signup } from "./auth/Signup";
+import { ErrorState, Loading } from "./components/ui";
+import { EventsProvider } from "./events/EventsProvider";
+import { Ajustes } from "./views/Ajustes";
+import { Chat } from "./views/Chat";
+import { CobroDetalle, Cobros } from "./views/Cobros";
+import { Hoy } from "./views/Hoy";
+import { PacienteDetalle, Pacientes } from "./views/Pacientes";
+import { Pagos } from "./views/Pagos";
+import { Planes } from "./views/Planes";
 
 export function App() {
-  return (
-    <div className="shell">
-      <header className="hdr">
-        <span className="brand">En Corto</span>
-      </header>
-      <main className="main">
-        <CobrosDeHoy />
+  const { state, retry } = useAuth();
+  if (state.status === "booting") {
+    return (
+      <main className="auth">
+        <Loading label="Abriendo En Corto" />
       </main>
-    </div>
+    );
+  }
+  if (state.status === "offline") {
+    return (
+      <main className="auth">
+        <ErrorState error={new Error(state.message)} onRetry={retry} />
+      </main>
+    );
+  }
+  if (state.status === "anon") return <Login notice={state.notice} />;
+  if (state.status === "signup") return <Signup />;
+
+  return (
+    <ToastProvider>
+      <EventsProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<Hoy />} />
+              <Route path="planes" element={<Planes />} />
+              <Route path="chat" element={<Chat />} />
+              <Route path="cobros" element={<Cobros />} />
+              <Route path="cobros/:id" element={<CobroDetalle />} />
+              <Route path="pagos" element={<Pagos />} />
+              <Route path="pacientes" element={<Pacientes />} />
+              <Route path="pacientes/:id" element={<PacienteDetalle />} />
+              <Route path="ajustes" element={<Ajustes />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </EventsProvider>
+    </ToastProvider>
   );
 }

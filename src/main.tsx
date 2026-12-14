@@ -5,12 +5,21 @@ import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { RuntimeContext } from "./app/context";
+import { createRuntime } from "./app/runtime";
+import { AuthProvider } from "./auth/AuthProvider";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("No existe #root en index.html");
 
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+createRuntime().then((runtime) => {
+  createRoot(root).render(
+    <StrictMode>
+      <RuntimeContext.Provider value={runtime}>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </RuntimeContext.Provider>
+    </StrictMode>,
+  );
+});

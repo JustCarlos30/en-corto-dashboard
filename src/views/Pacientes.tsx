@@ -1,0 +1,464 @@
+import { type FormEvent, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+import { errorMessage, unwrap } from "../api/client";
+import { useApi } from "../app/context";
+import { useResource } from "../app/useResource";
+import {
+  Empty,
+  ErrorState,
+  Loading,
+  PageHeader,
+  StatusBadge,
+} from "../components/ui";
+import { formatDateTime, formatMoney, formatPhone } from "../lib/format";
+import {
+  ALIAS_MAX,
+  IMPORT_MAX,
+  type ImportRow,
+  normPhone,
+  parseImport,
+  rowProblem,
+} from "../lib/patients";
+
+function useDebounced<T>(value: T, ms = 250): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return debounced;
+}
+
+export function Pacientes() {
+  const api = useApi();
+  const [q, setQ] = useState("");
+  const [panel, setPanel] = useState<"none" | "add" | "import">("none");
+  const [notice, setNotice] = useState<string | null>(null);
+  const query = useDebounced(q.trim());
+  const list = useResource(
+    (signal) =>
+      unwrap(
+        api.GET("/patients", {
+          params: { query: { ...(query ? { q: query } : {}), limit: 200 } },
+          signal,
+        }),
+      ),
+    [api, query],
+  );
+
+  const saved = (text: string) => {
+    setPanel("none");
+    setNotice(text);
+    list.reload();
+  };
+
+  return (
+    <section>
+      <PageHeader title="Pacientes">
+        <button
+          className="btn"
+          type="button"
+          aria-expanded={panel === "add"}
+          onClick={() => setPanel(panel === "add" ? "none" : "add")}
+        >
+          Agregar
+        </button>
+        <button
+          className="btn"
+          type="button"
+          aria-expanded={panel === "import"}
+          onClick={() => setPanel(panel === "import" ? "none" : "import")}
+        >
+          Importar lista
+        </button>
+      </PageHeader>
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      {panel === "add" && (
+        <AddPatient onSaved={saved} onCancel={() => setPanel("none")} />
+      )}
+      {panel === "import" && (
+        <ImportPatients onSaved={saved} onCancel={() => setPanel("none")} />
+      )}
+
+      <label className="field search">
+        <span className="sr-only">Buscar paciente</span>
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Buscar por nombre o teléfono"
+          maxLength={80}
+        />
+      </label>
+
+      {list.loading ? (
+        <Loading label="Cargando pacientes" />
+      ) : list.error && !list.data ? (
+        <ErrorState error={list.error} onRetry={list.reload} />
+      ) : list.data?.items.length === 0 ? (
+        <Empty
+          title={
+            query
+              ? "Nadie coincide con esa búsqueda."
+              : "Todavía no tienes pacientes."
+          }
+        >
+          {!query &&
+            "Agrégalos uno por uno o pega tu lista de Excel o contactos."}
+        </Empty>
+      ) : (
+        <ul className="list" aria-label="Pacientes" aria-busy={list.refreshing}>
+          {list.data?.items.map((p) => (
+            <li key={p.id}>
+              <Link to={`/pacientes/${p.id}`} className="list-row">
+                <span className="who">
+                  <strong>{p.alias}</strong>
+                  <span className="muted mono">{formatPhone(p.phone)}</span>
+                </span>
+                <span className={`badge ${p.consent ? "ok-soft" : "muted"}`}>
+                  {p.consent ? "Acepta cobros" : "Sin permiso"}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function AddPatient({
+  onSaved,
+  onCancel,
+}: { onSaved: (text: string) => void; onCancel: () => void }) {
+  const api = useApi();
+  const [alias, setAlias] = useState("");
+  const [phone, setPhone] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const normalized = normPhone(phone);
+    if (!alias.trim()) return setError("Escribe el nombre.");
+    if (!normalized) return setError("El teléfono debe tener 10 dígitos.");
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await unwrap(
+        api.POST("/patients", {
+          body: {
+            patients: [{ alias: alias.trim(), phone: normalized, consent }],
+          },
+        }),
+      );
+      onSaved(
+        result.saved
+          ? "Paciente guardado."
+          : "Ese teléfono ya estaba en tus pacientes.",
+      );
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="card form"
+      onSubmit={submit}
+      noValidate
+      aria-label="Agregar paciente"
+    >
+      <div className="grid-2">
+        <label className="field">
+          <span>Nombre</span>
+          <input
+            value={alias}
+            maxLength={ALIAS_MAX}
+            onChange={(e) => setAlias(e.target.value)}
+            autoComplete="off"
+          />
+        </label>
+        <label className="field">
+          <span>Teléfono (10 dígitos)</span>
+          <input
+            value={phone}
+            inputMode="tel"
+            maxLength={20}
+            onChange={(e) => setPhone(e.target.value)}
+            autoComplete="off"
+          />
+        </label>
+      </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={consent}
+          onChange={(e) => setConsent(e.target.checked)}
+        />
+        Aceptó recibir cobros y recordatorios por WhatsApp
+      </label>
+      <p className="hint">
+        Sin consentimiento no se le puede cobrar ni escribir. Guardar no le
+        manda nada.
+      </p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="row">
+        <button className="btn primary" type="submit" disabled={busy}>
+          {busy ? "Guardando…" : "Guardar"}
+        </button>
+        <button className="btn ghost" type="button" onClick={onCancel}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ImportPatients({
+  onSaved,
+  onCancel,
+}: { onSaved: (text: string) => void; onCancel: () => void }) {
+  const api = useApi();
+  const [text, setText] = useState("");
+  const [rows, setRows] = useState<ImportRow[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const problems = rows.map(rowProblem);
+  const toFix = problems.filter(Boolean).length;
+
+  function review() {
+    const parsed = parseImport(text);
+    setRows(parsed);
+    setError(parsed.length ? null : "No encontré pacientes en el texto.");
+  }
+
+  function update(index: number, patch: Partial<ImportRow>) {
+    setRows((list) =>
+      list.map((r, i) => (i === index ? { ...r, ...patch } : r)),
+    );
+  }
+
+  async function save() {
+    if (toFix > 0)
+      return setError(`Corrige ${toFix} fila(s) antes de guardar.`);
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await unwrap(
+        api.POST("/patients", {
+          body: {
+            patients: rows.map((r) => ({
+              alias: r.alias.trim(),
+              phone: normPhone(r.phone) ?? "",
+              consent: r.consent,
+            })),
+          },
+        }),
+      );
+      onSaved(
+        `Guardé ${result.saved} paciente(s)${result.skipped ? `; ${result.skipped} ya existían` : ""}.`,
+      );
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card form" aria-label="Importar pacientes" role="group">
+      <label className="field">
+        <span>
+          Pega una línea por paciente: nombre y teléfono, en cualquier orden
+          (hasta {IMPORT_MAX}).
+        </span>
+        <textarea
+          rows={6}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={"Ana López, 55 1234 5678\nLuis Peña 348-133-2885"}
+        />
+      </label>
+      <div className="row">
+        <button className="btn primary" type="button" onClick={review}>
+          Revisar
+        </button>
+        <button className="btn ghost" type="button" onClick={onCancel}>
+          Cancelar
+        </button>
+      </div>
+      {rows.length > 0 && (
+        <>
+          <p className="hint" role="status">
+            {rows.length} paciente(s) detectados
+            {toFix ? `, ${toFix} por corregir.` : ". Revisa antes de guardar."}
+          </p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={rows.every((r) => r.consent)}
+              onChange={(e) =>
+                setRows((list) =>
+                  list.map((r) => ({ ...r, consent: e.target.checked })),
+                )
+              }
+            />
+            Todos aceptaron cobros y recordatorios
+          </label>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Nombre</th>
+                  <th scope="col">Teléfono</th>
+                  <th scope="col">Acepta</th>
+                  <th scope="col">
+                    <span className="sr-only">Acciones</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: filas editables sin id propio.
+                  <tr key={i} className={problems[i] ? "invalid" : ""}>
+                    <td>
+                      <input
+                        aria-label={`Nombre, fila ${i + 1}`}
+                        value={r.alias}
+                        maxLength={ALIAS_MAX}
+                        onChange={(e) => update(i, { alias: e.target.value })}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        aria-label={`Teléfono, fila ${i + 1}`}
+                        inputMode="tel"
+                        value={r.phone}
+                        onChange={(e) => update(i, { phone: e.target.value })}
+                      />
+                      {problems[i] && (
+                        <small className="error">{problems[i]}</small>
+                      )}
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Acepta cobros, fila ${i + 1}`}
+                        checked={r.consent}
+                        onChange={(e) =>
+                          update(i, { consent: e.target.checked })
+                        }
+                      />
+                    </td>
+                    <td>
+                      <button
+                        className="btn ghost small"
+                        type="button"
+                        onClick={() =>
+                          setRows((list) => list.filter((_, j) => j !== i))
+                        }
+                      >
+                        Quitar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <button
+            className="btn primary"
+            type="button"
+            onClick={save}
+            disabled={busy}
+          >
+            {busy ? "Guardando…" : `Guardar ${rows.length}`}
+          </button>
+        </>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function PacienteDetalle() {
+  const { id = "" } = useParams();
+  const api = useApi();
+  const patient = useResource(
+    (signal) =>
+      unwrap(api.GET("/patients/{id}", { params: { path: { id } }, signal })),
+    [api, id],
+  );
+  const p = patient.data;
+  return (
+    <section>
+      <p>
+        <Link to="/pacientes" className="back">
+          ← Pacientes
+        </Link>
+      </p>
+      {patient.loading ? (
+        <Loading label="Cargando paciente" />
+      ) : patient.error && !p ? (
+        <ErrorState error={patient.error} onRetry={patient.reload} />
+      ) : p ? (
+        <>
+          <PageHeader title={p.alias} />
+          <dl className="summary card">
+            <dt>Teléfono</dt>
+            <dd className="mono">{formatPhone(p.phone)}</dd>
+            <dt>Cobros y mensajes</dt>
+            <dd>
+              {p.consent
+                ? "Aceptó"
+                : "Sin permiso: no se le puede cobrar ni escribir"}
+            </dd>
+            <dt>Recordatorios</dt>
+            <dd>{p.reminders ? "Sí" : "No"}</dd>
+            <dt>Pagos confirmados</dt>
+            <dd>{p.stats.verifiedPayments ?? 0}</dd>
+            <dt>Faltó</dt>
+            <dd>{p.stats.missed ?? 0}</dd>
+          </dl>
+          <h2 className="section-title">Historial</h2>
+          {p.charges.length === 0 ? (
+            <Empty title="Sin cobros todavía." />
+          ) : (
+            <ul className="list" aria-label="Historial de cobros">
+              {p.charges.map((c) => (
+                <li key={c.id}>
+                  <Link to={`/cobros/${c.id}`} className="list-row">
+                    <span className="time small">
+                      {formatDateTime(c.appointmentAt)}
+                    </span>
+                    <span className="who">
+                      <span>{c.concept}</span>
+                    </span>
+                    <span className="amount">{formatMoney(c.amountMinor)}</span>
+                    <StatusBadge status={c.status} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : null}
+    </section>
+  );
+}

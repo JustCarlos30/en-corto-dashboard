@@ -1,0 +1,167 @@
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { Link } from "react-router";
+import { errorMessage, unwrap } from "../api/client";
+import type { ChatMessage } from "../api/types";
+import { useApi } from "../app/context";
+import { useResource } from "../app/useResource";
+import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
+import { useLive } from "../events/EventsProvider";
+import { formatDateTime } from "../lib/format";
+
+function newClientId(): string {
+  return typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random()}`;
+}
+
+export function Chat() {
+  const api = useApi();
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [optimistic, setOptimistic] = useState<ChatMessage[]>([]);
+  const logRef = useRef<HTMLDivElement>(null);
+  const history = useResource(
+    (signal) =>
+      unwrap(
+        api.GET("/chat/messages", {
+          params: { query: { limit: 100 } },
+          signal,
+        }),
+      ),
+    [api],
+  );
+  useLive(
+    ["chat.message", "plan.created"],
+    useCallback(() => history.reload(), [history.reload]),
+  );
+
+  // El historial llega del más reciente al más viejo; se pinta al revés.
+  const server = history.data?.items ?? [];
+  const known = new Set(server.map((m) => m.id));
+  const messages = [...server]
+    .reverse()
+    .concat(optimistic.filter((m) => !known.has(m.id)));
+  const waiting = messages.some(
+    (m) => m.role === "operadora" && m.status === "queued",
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: baja al llegar mensajes nuevos.
+  useEffect(() => {
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [messages.length]);
+
+  async function send(event?: FormEvent) {
+    event?.preventDefault();
+    const value = text.trim();
+    if (!value || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const message = await unwrap(
+        api.POST("/chat/messages", {
+          body: { text: value, clientId: newClientId() },
+        }),
+      );
+      setOptimistic((list) => [...list, message]);
+      setText("");
+      history.reload();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void send();
+    }
+  }
+
+  return (
+    <section className="chat">
+      <PageHeader title="Chat" />
+      <p className="muted lead">
+        El mismo asistente de WhatsApp. Si propone hacer algo, te deja un plan
+        para aprobar.
+      </p>
+      <div
+        className="chat-log"
+        aria-live="polite"
+        aria-label="Conversación con el asistente"
+      >
+        {history.loading ? (
+          <Loading label="Cargando conversación" />
+        ) : history.error && !history.data ? (
+          <ErrorState error={history.error} onRetry={history.reload} />
+        ) : messages.length === 0 ? (
+          <Empty title="Aún no hay mensajes.">
+            Escribe algo como «¿Cuánto llevo hoy?» o «Recuérdale a los que
+            faltan».
+          </Empty>
+        ) : (
+          messages.map((m) => (
+            <div
+              key={m.id}
+              className={`bubble ${m.role === "operadora" ? "out" : "in"}`}
+            >
+              <p>{m.text}</p>
+              <p className="meta">
+                {m.channel === "whatsapp" ? "WhatsApp" : "Dashboard"} ·{" "}
+                {formatDateTime(m.at)}
+                {m.status === "queued" && " · enviado"}
+                {m.status === "failed" && " · no se pudo procesar"}
+              </p>
+              {m.planId && (
+                <Link className="bubble-link" to="/planes">
+                  Ver plan para aprobar
+                </Link>
+              )}
+            </div>
+          ))
+        )}
+        {waiting && (
+          <p className="muted small" role="status">
+            El asistente está respondiendo…
+          </p>
+        )}
+      </div>
+      <form className="composer" onSubmit={send}>
+        <label className="sr-only" htmlFor="chat-text">
+          Mensaje para el asistente
+        </label>
+        <textarea
+          id="chat-text"
+          rows={2}
+          maxLength={2000}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={onKey}
+          placeholder="Escribe al asistente…"
+        />
+        <button
+          className="btn primary"
+          type="submit"
+          disabled={sending || !text.trim()}
+        >
+          {sending ? "Enviando…" : "Enviar"}
+        </button>
+      </form>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
