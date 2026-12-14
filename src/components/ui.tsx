@@ -14,7 +14,10 @@ export function Loading({ label = "Cargando" }: { label?: string }) {
 export function ErrorState({
   error,
   onRetry,
-}: { error: unknown; onRetry?: () => void }) {
+}: {
+  error: unknown;
+  onRetry?: () => void;
+}) {
   return (
     <div className="state error-state" role="alert">
       <p>{errorMessage(error)}</p>
@@ -30,7 +33,10 @@ export function ErrorState({
 export function Empty({
   title,
   children,
-}: { title: string; children?: ReactNode }) {
+}: {
+  title: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="empty">
       <p className="empty-title">{title}</p>
@@ -42,7 +48,10 @@ export function Empty({
 export function PageHeader({
   title,
   children,
-}: { title: string; children?: ReactNode }) {
+}: {
+  title: string;
+  children?: ReactNode;
+}) {
   return (
     <header className="page-hdr">
       <h1>{title}</h1>

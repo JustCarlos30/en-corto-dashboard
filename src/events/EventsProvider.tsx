@@ -1,15 +1,15 @@
 // Un solo flujo SSE por sesión. Las vistas se suscriben por tipo; `reset`
 // (cursor vencido) les pide recargar todo por REST.
 import {
-  type ReactNode,
   createContext,
+  type ReactNode,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { type StreamStatus, openEventStream } from "../api/sse";
+import { openEventStream, type StreamStatus } from "../api/sse";
 import type { AppEvent, AppEventType } from "../api/types";
 import { useRuntime } from "../app/context";
 import { useToast } from "../app/toasts";
