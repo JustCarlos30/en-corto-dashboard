@@ -8,7 +8,6 @@ import type {
   Charge,
   ChatMessage,
   ErrorCode,
-  Me,
   Plan,
   PlanStep,
   Scope,
@@ -16,7 +15,14 @@ import type {
   SignupInput,
   TokenPair,
 } from "../types";
-import { DEMO_CODE, DEMO_PHONE, type SeedState, seed } from "./seed";
+import {
+  DEMO_CODE,
+  DEMO_PHONE,
+  type DemoMe,
+  patientId,
+  type SeedState,
+  seed,
+} from "./seed";
 
 interface MockSession {
   id: string;
@@ -49,6 +55,13 @@ export interface MockOptions {
   payEveryMs?: number;
   replyDelayMs?: number;
   accessTtlMs?: number;
+  /**
+   * Cuánto tarda el «worker» en cancelar un cobro o ejecutar un plan aprobado.
+   * 0 (omisión): termina dentro de la espera del api y responde 200. Más:
+   * cancelar responde 202 y aprobar deja el plan `pending`; el cambio llega
+   * después por /events (`charge.updated`, `plan.updated`).
+   */
+  workerMs?: number;
 }
 
 const ACCESS_TTL = 15 * 60_000;
@@ -108,6 +121,8 @@ export function createMockBackend(options: MockOptions = {}) {
   const payEveryMs = options.payEveryMs ?? 12_000;
   const replyDelayMs = options.replyDelayMs ?? 1200;
   const accessTtl = options.accessTtlMs ?? ACCESS_TTL;
+  const workerMs = options.workerMs ?? 0;
+  const approving = new Set<string>();
   const state: SeedState = seed(new Date(now()));
   const sessions: MockSession[] = [];
   const usedRefresh = new Map<string, string>(); // refresh viejo → familia
@@ -115,7 +130,7 @@ export function createMockBackend(options: MockOptions = {}) {
     string,
     { code: string; expiresAt: number; tries: number }
   >();
-  const accounts = new Map<string, Me>([[DEMO_PHONE, state.me]]);
+  const accounts = new Map<string, DemoMe>([[DEMO_PHONE, state.me]]);
   const drafts = new Map<string, SignupInput>();
   const events: Array<{
     seq: number;
@@ -196,6 +211,19 @@ export function createMockBackend(options: MockOptions = {}) {
     return s;
   }
 
+  /** Aprobar, rechazar o vencer un plan publica `plan.updated` (D10). */
+  function setPlanStatus(plan: Plan, status: Plan["status"]): void {
+    plan.status = status;
+    publish("plan.updated", { planId: plan.id, status });
+  }
+
+  function expirePlans(): void {
+    for (const p of state.plans) {
+      if (p.status === "pending" && new Date(p.expiresAt).getTime() <= now())
+        setPlanStatus(p, "expired");
+    }
+  }
+
   function chargeById(id: string): Charge | undefined {
     return state.charges.find((c) => c.id === id);
   }
@@ -245,7 +273,7 @@ export function createMockBackend(options: MockOptions = {}) {
     source: Plan["source"],
   ): Plan {
     for (const old of state.plans)
-      if (old.status === "pending") old.status = "expired";
+      if (old.status === "pending") setPlanStatus(old, "expired");
     const plan: Plan = {
       id: nextId("plan"),
       status: "pending",
@@ -610,7 +638,7 @@ export function createMockBackend(options: MockOptions = {}) {
         const draft = drafts.get(phone);
         if (!draft || accounts.has(phone))
           return fail(409, "conflict", "No hay alta pendiente.");
-        const me: Me = {
+        const me: DemoMe = {
           operatorId: nextId("op"),
           businessId: nextId("biz"),
           phone,
@@ -713,8 +741,23 @@ export function createMockBackend(options: MockOptions = {}) {
         ) {
           return fail(409, "conflict", "Ese cobro ya no se puede cancelar.");
         }
-        charge.attendance = "cancelled";
-        setStatus(charge, "cancelled");
+        const cancel = () => {
+          if (
+            ["verified", "expired", "cancelled", "rejected"].includes(
+              charge.status,
+            )
+          )
+            return;
+          charge.attendance = "cancelled";
+          setStatus(charge, "cancelled");
+        };
+        if (workerMs > 0) {
+          // El worker no alcanzó la espera del api: 202 con el cobro como está.
+          const before = structuredClone(charge);
+          setTimeout(cancel, workerMs);
+          return json(202, before);
+        }
+        cancel();
         return json(200, charge);
       },
       "operator",
@@ -723,13 +766,7 @@ export function createMockBackend(options: MockOptions = {}) {
       "GET",
       /^\/plans$/,
       ({ url }) => {
-        for (const p of state.plans) {
-          if (
-            p.status === "pending" &&
-            new Date(p.expiresAt).getTime() <= now()
-          )
-            p.status = "expired";
-        }
+        expirePlans();
         const status = url.searchParams.get("status");
         return json(
           200,
@@ -790,12 +827,26 @@ export function createMockBackend(options: MockOptions = {}) {
         const wanted = Array.isArray(chosen)
           ? new Set(chosen.map(Number))
           : null;
-        for (const step of plan.steps) {
-          if (step.state !== "pending") continue;
-          if (!wanted || wanted.has(step.n)) runStep(step);
-          else step.state = "skipped";
+        const run = () => {
+          for (const step of plan.steps) {
+            if (step.state !== "pending") continue;
+            if (!wanted || wanted.has(step.n)) runStep(step);
+            else step.state = "skipped";
+          }
+          setPlanStatus(plan, "done");
+        };
+        if (workerMs > 0) {
+          // Pasos en cola: el plan sigue `pending` hasta plan.updated.
+          if (approving.has(plan.id))
+            return fail(409, "conflict", "Ese plan ya se está ejecutando.");
+          approving.add(plan.id);
+          setTimeout(() => {
+            approving.delete(plan.id);
+            run();
+          }, workerMs);
+          return json(200, { plan: structuredClone(plan) });
         }
-        plan.status = "done";
+        run();
         return json(200, { plan });
       },
       "operator",
@@ -808,9 +859,9 @@ export function createMockBackend(options: MockOptions = {}) {
         if (!plan) return fail(404, "not_found", "Ese plan no existe.");
         if (plan.status !== "pending")
           return fail(409, "conflict", "Ese plan ya no está pendiente.");
-        plan.status = "rejected";
         for (const step of plan.steps)
           if (step.state === "pending") step.state = "skipped";
+        setPlanStatus(plan, "rejected");
         return noContent();
       },
       "operator",
@@ -937,7 +988,7 @@ export function createMockBackend(options: MockOptions = {}) {
             continue;
           }
           state.patients.push({
-            id: nextId("pac"),
+            id: patientId(++ids),
             alias,
             phone,
             consent: row.consent,
@@ -1121,6 +1172,8 @@ export function createMockBackend(options: MockOptions = {}) {
       ),
     /** Para pruebas: dispara un evento como si llegara del backend. */
     publish,
+    /** Para pruebas: los eventos publicados (lo que llega por /events). */
+    events: () => events.map((e) => ({ type: e.type, data: e.data })),
     stop: () => {
       if (payTimer) clearInterval(payTimer);
       payTimer = null;

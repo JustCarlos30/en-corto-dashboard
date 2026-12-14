@@ -39,7 +39,7 @@ export function Chat() {
     [api],
   );
   useLive(
-    ["chat.message", "plan.created"],
+    ["chat.message", "plan.created", "plan.updated"],
     useCallback(() => history.reload(), [history.reload]),
   );
 

@@ -242,7 +242,7 @@ describe("contra el simulador del contrato", () => {
     expect(await auth.refresh()).toBe(true);
     expect(tokens.refresh).not.toBe(first.refreshToken);
     const me = await unwrap(api.GET("/me"));
-    expect(me.profile.clabeMasked).toMatch(/^•••• \d{4}$/);
+    expect(me.profile?.clabeMasked).toMatch(/^•••• \d{4}$/);
 
     // Un atacante reutiliza el refresh viejo: el backend revoca toda la familia.
     const stolen = await backend.fetch(`${BASE}/auth/refresh`, {
