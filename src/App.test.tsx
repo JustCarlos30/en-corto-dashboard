@@ -1,0 +1,47 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import { App } from "./App";
+import { RuntimeContext } from "./app/context";
+import { createRuntime } from "./app/runtime";
+import { AuthProvider } from "./auth/AuthProvider";
+
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
+
+describe("dashboard con el simulador", () => {
+  it("entra con código por WhatsApp y muestra el día con lo confirmado por el banco", async () => {
+    const runtime = await createRuntime();
+    expect(runtime.mock).toBe(true);
+    render(
+      <RuntimeContext.Provider value={runtime}>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </RuntimeContext.Provider>,
+    );
+    const user = userEvent.setup();
+    await user.type(
+      await screen.findByLabelText("Teléfono (10 dígitos)"),
+      "55 1234 5678",
+    );
+    await user.click(screen.getByRole("button", { name: "Mandar código" }));
+    await user.type(
+      await screen.findByLabelText("Código de 6 dígitos"),
+      "123456",
+    );
+    await user.click(screen.getByRole("button", { name: "Entrar" }));
+
+    expect(await screen.findByText("Hoy", { selector: "h1" })).toBeTruthy();
+    const tally = await screen.findByText(/Van/);
+    expect(tally.textContent).toBe("Van 7 de 12");
+    expect(screen.getByText("$3,850")).toBeTruthy();
+    // Luis mandó captura: sigue pendiente.
+    const luis = screen.getByText("Luis Peña").closest("a");
+    expect(luis?.textContent).toContain("Pendiente");
+    expect(luis?.textContent).not.toContain("¡Ya cayó!");
+    expect(sessionStorage.getItem("encorto.session")).toContain("refreshToken");
+  });
+});
