@@ -4,10 +4,11 @@ import { useRuntime } from "../app/context";
 import { formatPhone } from "../lib/format";
 import { normPhone } from "../lib/patients";
 import { useAuth } from "./AuthProvider";
+import { outcomeMessage, startGoogleLogin, takeLoginOutcome } from "./google";
 
 export function Login({ notice }: { notice?: string }) {
   const { requestOtp, verifyOtp } = useAuth();
-  const { mock } = useRuntime();
+  const { mock, cookieCapable } = useRuntime();
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phoneInput, setPhoneInput] = useState("");
   const [phone, setPhone] = useState("");
@@ -16,6 +17,8 @@ export function Login({ notice }: { notice?: string }) {
   const [wait, setWait] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [googleStatus, setGoogleStatus] = useState<string | null>(null);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const codeRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
 
@@ -28,6 +31,27 @@ export function Login({ notice }: { notice?: string }) {
   useEffect(() => {
     if (step === "code") codeRef.current?.focus();
   }, [step]);
+
+  // Al volver de Google (/app/#login=…): mostrar el resultado y limpiar el hash.
+  useEffect(() => {
+    const message = takeLoginOutcome();
+    if (message) setGoogleStatus(message);
+  }, []);
+
+  async function onGoogle() {
+    if (mock) {
+      // Simulador: sin red; muestra lo que diría el regreso de una vinculación pendiente.
+      setGoogleStatus(
+        `Simulador: no salimos a Google. ${outcomeMessage("revisa-whatsapp", "0427")}`,
+      );
+      return;
+    }
+    setGoogleBusy(true);
+    setGoogleStatus(null);
+    const message = await startGoogleLogin();
+    setGoogleStatus(message ?? "Te llevamos a Google…");
+    setGoogleBusy(false);
+  }
 
   async function send(target: string) {
     setBusy(true);
@@ -77,11 +101,48 @@ export function Login({ notice }: { notice?: string }) {
         <p className="brand">En Corto</p>
         {step === "phone" ? (
           <form onSubmit={onPhone} noValidate>
-            <h1>Entra con tu número</h1>
-            <p className="muted">
-              Tu número es tu cuenta. Te mandamos un código por WhatsApp.
-            </p>
-            {notice && <p className="notice">{notice}</p>}
+            {cookieCapable || mock ? (
+              <>
+                {/* Modo cookie: la cookie del panel sale de Entrar con Google
+                    (POST /login/start, ADR 0020). La primera vez la cuenta se
+                    vincula desde WhatsApp. El código por WhatsApp (bearer)
+                    queda como alternativa. */}
+                <h1>Entra a tu panel</h1>
+                <p className="muted">
+                  La primera vez, escribe «Vincular Google» en WhatsApp y abre
+                  el enlace que te mandamos. Después, entra con Google.
+                </p>
+                {notice && <p className="notice">{notice}</p>}
+                {googleStatus && (
+                  <p className="notice" role="status">
+                    {googleStatus}
+                  </p>
+                )}
+                <button
+                  className="btn primary block"
+                  type="button"
+                  disabled={googleBusy}
+                  onClick={() => void onGoogle()}
+                >
+                  {googleBusy ? "Abriendo Google…" : "Entrar con Google"}
+                </button>
+                <p className="or">o con tu número</p>
+                <p className="muted">Te mandamos un código por WhatsApp.</p>
+              </>
+            ) : (
+              <>
+                <h1>Entra con tu número</h1>
+                <p className="muted">
+                  Tu número es tu cuenta. Te mandamos un código por WhatsApp.
+                </p>
+                {notice && <p className="notice">{notice}</p>}
+                {googleStatus && (
+                  <p className="notice" role="status">
+                    {googleStatus}
+                  </p>
+                )}
+              </>
+            )}
             <label className="field">
               <span>Teléfono (10 dígitos)</span>
               <input

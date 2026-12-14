@@ -14,6 +14,11 @@ import { PacienteDetalle, Pacientes } from "./views/Pacientes";
 import { Pagos } from "./views/Pagos";
 import { Planes } from "./views/Planes";
 
+/** Prefijo del router: el `base` de Vite sin la barra final ("/app/" → "/app"). */
+export function routerBasename(base: string): string {
+  return base.replace(/\/+$/, "");
+}
+
 export function App() {
   const { state, retry } = useAuth();
   if (state.status === "booting") {
@@ -36,7 +41,7 @@ export function App() {
   return (
     <ToastProvider>
       <EventsProvider>
-        <BrowserRouter>
+        <BrowserRouter basename={routerBasename(import.meta.env.BASE_URL)}>
           <Routes>
             <Route element={<Layout />}>
               <Route index element={<Hoy />} />
