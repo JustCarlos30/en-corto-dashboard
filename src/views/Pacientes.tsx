@@ -134,7 +134,10 @@ export function Pacientes() {
 function AddPatient({
   onSaved,
   onCancel,
-}: { onSaved: (text: string) => void; onCancel: () => void }) {
+}: {
+  onSaved: (text: string) => void;
+  onCancel: () => void;
+}) {
   const api = useApi();
   const [alias, setAlias] = useState("");
   const [phone, setPhone] = useState("");
@@ -229,7 +232,10 @@ function AddPatient({
 function ImportPatients({
   onSaved,
   onCancel,
-}: { onSaved: (text: string) => void; onCancel: () => void }) {
+}: {
+  onSaved: (text: string) => void;
+  onCancel: () => void;
+}) {
   const api = useApi();
   const [text, setText] = useState("");
   const [rows, setRows] = useState<ImportRow[]>([]);

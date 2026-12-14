@@ -97,6 +97,7 @@ export function Chat() {
       </p>
       <div
         className="chat-log"
+        role="log"
         aria-live="polite"
         aria-label="Conversación con el asistente"
       >

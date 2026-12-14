@@ -65,11 +65,11 @@ export function Layout() {
                 <NavLink to={item.to} end={item.end}>
                   {item.label}
                   {item.to === "/planes" && pendingCount > 0 && (
-                    <span
-                      className="count"
-                      aria-label={`${pendingCount} por aprobar`}
-                    >
-                      {pendingCount}
+                    <span className="count">
+                      <span aria-hidden="true">{pendingCount}</span>
+                      <span className="sr-only">
+                        {pendingCount} por aprobar
+                      </span>
                     </span>
                   )}
                 </NavLink>

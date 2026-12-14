@@ -2,8 +2,8 @@
 // - cookie: el dashboard vive en el origen del api y usa la cookie del panel.
 // - bearer: teléfono → código por WhatsApp → par de tokens (ver api/tokens.ts).
 import {
-  type ReactNode,
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,

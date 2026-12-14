@@ -7,9 +7,9 @@ import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
 import { useEvents, useLive } from "../events/EventsProvider";
 import { formatDateTime, relativeMinutes } from "../lib/format";
 import {
-  type Selection,
   approvalBody,
   isPlanOpen,
+  type Selection,
   selectAll,
   toggleStep,
 } from "../lib/planSelection";
@@ -64,7 +64,10 @@ function useNow(intervalMs = 15_000): number {
 export function PlanCard({
   plan,
   onDone,
-}: { plan: Plan; onDone: (plan: Plan | null) => void }) {
+}: {
+  plan: Plan;
+  onDone: (plan: Plan | null) => void;
+}) {
   const api = useApi();
   const now = useNow();
   const [selection, setSelection] = useState<Selection>(() => selectAll(plan));

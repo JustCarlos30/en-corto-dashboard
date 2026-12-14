@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  type SseMessage,
   backoffDelay,
   createSseParser,
   openEventStream,
+  type SseMessage,
 } from "./sse";
 import type { AppEvent } from "./types";
 
