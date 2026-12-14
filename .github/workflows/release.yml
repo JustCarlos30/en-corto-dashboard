@@ -1,0 +1,47 @@
+name: release
+# Al mergear a main: build estático y publicación en /app/ del origen del api
+# (bucket y distribución de en-corto-infra) con credenciales temporales (OIDC).
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    environment: release-dashboard
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # lint + typecheck + pruebas + build. Sin VITE_API_URL ni VITE_API_MOCK:
+      # el build usa el mismo origen (/v1) con la cookie del panel.
+      - run: pnpm check
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: app-${{ github.run_id }}
+      - run: bash scripts/aws/assert-temporary-credentials.sh
+      - env:
+          APP_BUCKET: ${{ vars.APP_BUCKET }}
+          APP_DISTRIBUTION_ID: ${{ vars.APP_DISTRIBUTION_ID }}
+        run: bash scripts/aws/publish-app.sh
