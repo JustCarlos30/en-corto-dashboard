@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import { App } from "./App";
+import viteConfig from "../vite.config";
+import { App, routerBasename } from "./App";
 import { RuntimeContext } from "./app/context";
 import { createRuntime } from "./app/runtime";
 import { AuthProvider } from "./auth/AuthProvider";
@@ -9,6 +10,14 @@ import { AuthProvider } from "./auth/AuthProvider";
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+});
+
+describe("ruta base", () => {
+  it("se publica en /app/ y el router cuelga de /app", () => {
+    expect(viteConfig.base).toBe("/app/");
+    expect(routerBasename("/app/")).toBe("/app");
+    expect(routerBasename("/")).toBe("");
+  });
 });
 
 describe("dashboard con el simulador", () => {

@@ -7,7 +7,7 @@ Parte del monorepo [en-corto](https://github.com/JustCarlos30/en-corto) (submodu
 ```sh
 pnpm install
 pnpm setup:tools   # gitleaks en .tools/bin (lo usa el hook pre-commit)
-pnpm dev           # http://localhost:5173 con el simulador (sin backend)
+pnpm dev           # http://localhost:5173/app/ con el simulador (sin backend)
 pnpm check         # lint + typecheck + pruebas + build
 ```
 
@@ -21,9 +21,28 @@ pnpm dev
 | Variable | Qué hace |
 | --- | --- |
 | `VITE_API_URL` | Origen del backend. Vacío = mismo origen que el dashboard. |
-| `VITE_API_MOCK` | `1` usa el simulador; `0` lo apaga. Sin `VITE_API_URL`, el simulador es el modo por omisión. |
+| `VITE_API_MOCK` | `1` usa el simulador; `0` lo apaga. En `pnpm dev` sin `VITE_API_URL` el simulador es el modo por omisión; en `pnpm build` solo se enciende con `1`. |
 
 El backend debe incluir el origen del dashboard en `API_CORS_ORIGINS`.
+
+## Publicación
+
+El dashboard se sirve en `https://<dominio-del-api>/app/`, el mismo origen que el api: así usa la cookie del panel (modo cookie) sin CORS ni tokens en JavaScript. Vite construye con `base: "/app/"` y el router cuelga de `/app`; CloudFront reescribe `/app/*` a `/app/index.html` para los enlaces profundos.
+
+Sin variables, `pnpm build` produce la versión de producción: api en el mismo origen (`/v1`), `credentials: "include"` y sin simulador.
+
+Cada push a `main` (salvo cambios solo en `.md`) o un `workflow_dispatch` corre `.github/workflows/release.yml`: `pnpm check` (incluye el build), credenciales temporales por OIDC y `scripts/aws/publish-app.sh`, que sube `dist/` a `s3://$APP_BUCKET/app/` (assets con hash un año e `immutable`; `index.html` y lo demás cinco minutos; primero lo nuevo, al final se borra lo viejo) e invalida `/app/*`.
+
+Variables del environment `release-dashboard` en GitHub:
+
+| Variable | Qué es |
+| --- | --- |
+| `AWS_ROLE_ARN` | Rol que asume el workflow por OIDC (solo puede escribir en `app/` del bucket e invalidar la distribución). |
+| `AWS_REGION` | Región de AWS. |
+| `APP_BUCKET` | Bucket donde vive el prefijo `app/`. |
+| `APP_DISTRIBUTION_ID` | Distribución de CloudFront del dominio del api. |
+
+Para publicar a mano: `bash scripts/aws/assert-temporary-credentials.sh` (rechaza llaves permanentes), `pnpm build` y `APP_BUCKET=… APP_DISTRIBUTION_ID=… bash scripts/aws/publish-app.sh`.
 
 ## Vistas
 
@@ -45,7 +64,7 @@ Reglas que la interfaz respeta:
 
 Dos modos, que se eligen solos al arrancar:
 
-1. **Cookie del panel**: si el dashboard se sirve en el mismo origen que el api, se usa la cookie HttpOnly del panel (`credentials: "include"`). No hay tokens en JavaScript.
+1. **Cookie del panel**: si el dashboard se sirve en el mismo origen que el api, se usa la cookie HttpOnly del panel (`credentials: "include"`). No hay tokens en JavaScript. La cookie se obtiene con «Vincular Google» en WhatsApp, que manda el enlace a `/vincular` (Google). Sin cookie, la pantalla de entrada lo explica, enlaza `/vincular` y ofrece también el código por WhatsApp (modo bearer).
 2. **Bearer**: teléfono → código por WhatsApp → par de tokens. El access token vive solo en memoria; el refresh token en memoria y en `sessionStorage` para sobrevivir a una recarga de la pestaña. Se refresca antes de vencer y ante un 401 (una sola petición de refresh compartida); cada refresh rota el token. Si el refresh falla con 401 (vencido, revocado o reutilizado) se borra la sesión y se pide entrar de nuevo.
 
 **Compromiso XSS del modo bearer.** Un script inyectado en este origen podría leer el refresh token de `sessionStorage`. Lo acotan: sin scripts de terceros ni HTML sin escapar, rotación en cada uso (el reuso revoca toda la familia), vida de pestaña de `sessionStorage` y revocar sesiones desde Ajustes. Para producción se recomienda servir el dashboard en el origen del api (modo cookie) y una CSP estricta (`script-src 'self'`) en el servidor que lo entregue.
