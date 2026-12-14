@@ -7,7 +7,7 @@ import { useAuth } from "./AuthProvider";
 
 export function Login({ notice }: { notice?: string }) {
   const { requestOtp, verifyOtp } = useAuth();
-  const { mock } = useRuntime();
+  const { mock, cookieCapable } = useRuntime();
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phoneInput, setPhoneInput] = useState("");
   const [phone, setPhone] = useState("");
@@ -77,11 +77,32 @@ export function Login({ notice }: { notice?: string }) {
         <p className="brand">En Corto</p>
         {step === "phone" ? (
           <form onSubmit={onPhone} noValidate>
-            <h1>Entra con tu número</h1>
-            <p className="muted">
-              Tu número es tu cuenta. Te mandamos un código por WhatsApp.
-            </p>
-            {notice && <p className="notice">{notice}</p>}
+            {cookieCapable ? (
+              <>
+                {/* Modo cookie: la cookie del panel sale de /vincular + Google
+                    (el enlace llega por WhatsApp). El código por WhatsApp
+                    (bearer) queda como alternativa. */}
+                <h1>Entra a tu panel</h1>
+                <p className="muted">
+                  Escribe «Vincular Google» en WhatsApp y abre el enlace que te
+                  mandamos. Con tu cuenta ya vinculada, entra con Google.
+                </p>
+                {notice && <p className="notice">{notice}</p>}
+                <a className="btn primary block" href="/vincular">
+                  Entrar con Google
+                </a>
+                <p className="or">o con tu número</p>
+                <p className="muted">Te mandamos un código por WhatsApp.</p>
+              </>
+            ) : (
+              <>
+                <h1>Entra con tu número</h1>
+                <p className="muted">
+                  Tu número es tu cuenta. Te mandamos un código por WhatsApp.
+                </p>
+                {notice && <p className="notice">{notice}</p>}
+              </>
+            )}
             <label className="field">
               <span>Teléfono (10 dígitos)</span>
               <input
