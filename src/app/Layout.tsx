@@ -39,7 +39,7 @@ export function Layout() {
     [api],
   );
   useLive(
-    ["plan.created", "local.plans"],
+    ["plan.created", "plan.updated", "local.plans"],
     useCallback(() => pending.reload(), [pending.reload]),
   );
   const pendingCount = pending.data?.items.length ?? 0;
@@ -57,7 +57,7 @@ export function Layout() {
             {LIVE_LABEL[status]}
           </span>
         </div>
-        <p className="clinic">{me.profile.clinic}</p>
+        <p className="clinic">{me.profile?.clinic ?? "En Corto"}</p>
         <nav aria-label="Secciones">
           <ul>
             {NAV.map((item) => (

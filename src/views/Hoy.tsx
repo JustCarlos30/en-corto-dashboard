@@ -64,7 +64,7 @@ export function Hoy() {
     useCallback(() => agenda.reload(), [agenda.reload]),
   );
   useLive(
-    ["plan.created", "local.plans"],
+    ["plan.created", "plan.updated", "local.plans"],
     useCallback(() => plans.reload(), [plans.reload]),
   );
 

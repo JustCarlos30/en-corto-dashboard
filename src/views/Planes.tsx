@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, unwrap } from "../api/client";
 import type { Plan, PlanStep } from "../api/types";
 import { useApi } from "../app/context";
@@ -13,6 +13,7 @@ import {
   selectAll,
   toggleStep,
 } from "../lib/planSelection";
+import { pollUntil } from "../lib/settle";
 
 const KIND: Record<PlanStep["kind"], string> = {
   charge: "Cobro",
@@ -64,16 +65,19 @@ function useNow(intervalMs = 15_000): number {
 export function PlanCard({
   plan,
   onDone,
+  running = false,
 }: {
   plan: Plan;
   onDone: (plan: Plan | null) => void;
+  /** Aprobado; el worker sigue ejecutando hasta `plan.updated`. */
+  running?: boolean;
 }) {
   const api = useApi();
   const now = useNow();
   const [selection, setSelection] = useState<Selection>(() => selectAll(plan));
   const [busy, setBusy] = useState<"all" | "selected" | "reject" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const open = isPlanOpen(plan, now);
+  const open = !running && isPlanOpen(plan, now);
   const selectedBody = approvalBody(plan, "selected", selection);
 
   async function approve(mode: "all" | "selected") {
@@ -123,9 +127,13 @@ export function PlanCard({
               : "Plan del asistente"}
         </h2>
         <span className={open ? "badge warn" : "badge muted"}>
-          {open
-            ? `Vence ${relativeMinutes(plan.expiresAt, now)}`
-            : PLAN_STATUS[plan.status === "pending" ? "expired" : plan.status]}
+          {running
+            ? "Ejecutando…"
+            : open
+              ? `Vence ${relativeMinutes(plan.expiresAt, now)}`
+              : PLAN_STATUS[
+                  plan.status === "pending" ? "expired" : plan.status
+                ]}
         </span>
       </header>
       <fieldset className="steps" disabled={!open || busy !== null}>
@@ -168,6 +176,12 @@ export function PlanCard({
       {error && (
         <p className="error" role="alert">
           {error}
+        </p>
+      )}
+      {running && (
+        <p className="notice" role="status">
+          Aprobado. Lo estoy haciendo; el resultado aparece aquí en cuanto
+          termine.
         </p>
       )}
       {open && (
@@ -229,12 +243,73 @@ export function Planes() {
     },
     [api, tab],
   );
+  /** Aprobados que el worker todavía ejecuta (siguen `pending`). */
+  const [running, setRunning] = useState<Map<string, Plan>>(new Map());
+  const polls = useRef(new Map<string, AbortController>());
+  useEffect(() => {
+    const map = polls.current;
+    return () => {
+      for (const c of map.values()) c.abort();
+    };
+  }, []);
+
+  const fetchPlan = useCallback(
+    (id: string) =>
+      unwrap(api.GET("/plans/{id}", { params: { path: { id } } })),
+    [api],
+  );
+
+  const settle = useCallback(
+    (plan: Plan) => {
+      polls.current.get(plan.id)?.abort();
+      polls.current.delete(plan.id);
+      setRunning((m) => {
+        if (!m.has(plan.id)) return m;
+        const next = new Map(m);
+        next.delete(plan.id);
+        return next;
+      });
+      setFinished(plan.status === "done" ? plan : null);
+      plans.reload();
+      emit({ type: "local.plans" });
+    },
+    [plans.reload, emit],
+  );
+
   useLive(
-    ["plan.created"],
-    useCallback(() => plans.reload(), [plans.reload]),
+    ["plan.created", "plan.updated"],
+    useCallback(
+      (signal) => {
+        plans.reload();
+        if (
+          signal.type === "plan.updated" &&
+          "planId" in signal.data &&
+          "status" in signal.data &&
+          signal.data.status !== "pending" &&
+          running.has(signal.data.planId)
+        ) {
+          void fetchPlan(signal.data.planId).then(settle, () => {});
+        }
+      },
+      [plans.reload, running, fetchPlan, settle],
+    ),
   );
 
   const onDone = (plan: Plan | null) => {
+    if (plan?.status === "pending") {
+      // El api no alcanzó a ver el resultado: llega por plan.updated.
+      setRunning((m) => new Map(m).set(plan.id, plan));
+      const ctl = new AbortController();
+      polls.current.set(plan.id, ctl);
+      void pollUntil(
+        () => fetchPlan(plan.id),
+        (p) => p.status !== "pending",
+        { signal: ctl.signal, intervalMs: 3000, timeoutMs: 60_000 },
+      ).then(({ value }) => {
+        if (!ctl.signal.aborted) settle(value ?? plan);
+      });
+      return;
+    }
     setFinished(plan);
     plans.reload();
     emit({ type: "local.plans" });
@@ -296,7 +371,12 @@ export function Planes() {
       ) : (
         <div className="stack">
           {plans.data?.items.map((plan) => (
-            <PlanCard key={plan.id} plan={plan} onDone={onDone} />
+            <PlanCard
+              key={plan.id}
+              plan={running.get(plan.id) ?? plan}
+              running={running.has(plan.id)}
+              onDone={onDone}
+            />
           ))}
         </div>
       )}

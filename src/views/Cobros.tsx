@@ -1,6 +1,12 @@
-import { type FormEvent, useCallback, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Link, useParams } from "react-router";
-import { errorMessage, unwrap } from "../api/client";
+import { errorMessage, unwrap, unwrapWithStatus } from "../api/client";
 import type { Charge, PaymentStatus } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
@@ -23,6 +29,7 @@ import {
   shiftDay,
   todayMx,
 } from "../lib/format";
+import { chargeClosed, pollUntil } from "../lib/settle";
 
 interface Filters {
   from: string;
@@ -192,6 +199,17 @@ export function CobroDetalle() {
       unwrap(api.GET("/charges/{id}", { params: { path: { id } }, signal })),
     [api, id],
   );
+  /** Cancelación en cola (202): la hace el worker y llega `charge.updated`. */
+  const [queued, setQueued] = useState(false);
+  const poll = useRef<AbortController | null>(null);
+  const status = charge.data?.status;
+  useEffect(() => {
+    if (queued && status && chargeClosed(status)) {
+      poll.current?.abort();
+      setQueued(false);
+    }
+  }, [queued, status]);
+  useEffect(() => () => poll.current?.abort(), []);
   useLive(
     ["charge.updated", "payment.verified"],
     useCallback(
@@ -213,11 +231,30 @@ export function CobroDetalle() {
     setBusy(true);
     setError(null);
     try {
-      const updated = await unwrap(
+      const r = await unwrapWithStatus(
         api.POST("/charges/{id}/cancel", { params: { path: { id } } }),
       );
-      charge.setData(() => updated);
+      charge.setData(() => r.data);
       setConfirming(false);
+      if (r.status === 202 && !chargeClosed(r.data.status)) {
+        setQueued(true);
+        poll.current?.abort();
+        const ctl = new AbortController();
+        poll.current = ctl;
+        void pollUntil(
+          () => unwrap(api.GET("/charges/{id}", { params: { path: { id } } })),
+          (x) => chargeClosed(x.status),
+          { signal: ctl.signal },
+        ).then(({ value, settled }) => {
+          if (ctl.signal.aborted) return;
+          if (value) charge.setData(() => value);
+          setQueued(false);
+          if (!settled)
+            setError(
+              "La cancelación sigue en proceso; el cobro se actualizará solo.",
+            );
+        });
+      }
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -245,7 +282,12 @@ export function CobroDetalle() {
           <dl className="summary card">
             <dt>Paciente</dt>
             <dd>
-              <Link to={`/pacientes/${c.patient.id}`}>{c.patient.alias}</Link>{" "}
+              {c.patient.id ? (
+                <Link to={`/pacientes/${c.patient.id}`}>{c.patient.alias}</Link>
+              ) : (
+                // Ya no está en el directorio (id null en el contrato).
+                c.patient.alias
+              )}{" "}
               <span className="muted mono">
                 {maskedPhone(c.patient.phoneLast4)}
               </span>
@@ -297,7 +339,12 @@ export function CobroDetalle() {
               confirma.
             </p>
           )}
-          {canCancel(c.status) &&
+          {queued ? (
+            <p className="notice" role="status">
+              Cancelando… el cobro se actualiza en cuanto termine.
+            </p>
+          ) : (
+            canCancel(c.status) &&
             (confirming ? (
               <div
                 className="card confirm"
@@ -335,7 +382,8 @@ export function CobroDetalle() {
               >
                 Cancelar cobro
               </button>
-            ))}
+            ))
+          )}
           {error && (
             <p className="error" role="alert">
               {error}

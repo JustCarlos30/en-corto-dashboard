@@ -33,7 +33,7 @@ function makePlan(): Plan {
   };
 }
 
-function setup(plan: Plan = makePlan()) {
+function setup(plan: Plan = makePlan(), running = false) {
   const requests: Array<{ path: string; body: unknown }> = [];
   const fetch = vi.fn(async (req: Request) => {
     const text = await req.text();
@@ -51,7 +51,7 @@ function setup(plan: Plan = makePlan()) {
   const onDone = vi.fn();
   render(
     <RuntimeContext.Provider value={runtime}>
-      <PlanCard plan={plan} onDone={onDone} />
+      <PlanCard plan={plan} onDone={onDone} running={running} />
     </RuntimeContext.Provider>,
   );
   return { requests, onDone };
@@ -119,5 +119,15 @@ describe("aprobar un plan", () => {
     });
     expect(screen.queryByRole("button", { name: "Aprobar todo" })).toBeNull();
     expect(screen.getByText("Venció")).toBeTruthy();
+  });
+});
+
+describe("plan aprobado que el worker sigue ejecutando", () => {
+  it("no deja volver a aprobar y avisa que está en curso", () => {
+    const { requests } = setup(makePlan(), true);
+    expect(screen.queryByRole("button", { name: "Aprobar todo" })).toBeNull();
+    expect(screen.getByText("Ejecutando…")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Aprobado");
+    expect(requests).toHaveLength(0);
   });
 });

@@ -231,7 +231,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancela un cobro que aún no se paga (igual que el comando Cancelar). */
+        /**
+         * Cancela un cobro que aún no se paga (igual que el comando Cancelar).
+         * @description Solo borradores y solo quien lo preparó. El api no escribe cobros: el
+         *     pedido se encola y lo ejecuta el worker. Se espera hasta ~4 s; si el
+         *     worker no alcanza, responde 202 con el estado actual y el cambio llega
+         *     después como `charge.updated` en /events.
+         */
         post: operations["cancelCharge"];
         delete?: never;
         options?: never;
@@ -256,7 +262,9 @@ export interface paths {
          *     asistente y pasa por el mismo `parseOperation` y la misma lista
          *     permitida; los pasos inválidos se rechazan con 422 (no se descartan en
          *     silencio). Reemplaza al plan pendiente anterior, igual que en WhatsApp.
-         *     Queda pendiente hasta POST /plans/{id}/approve.
+         *     Queda pendiente hasta POST /plans/{id}/approve. Solo escribe el plan:
+         *     cada cobro queda como paso `chargeNew` y el borrador se crea al
+         *     ejecutar el paso aprobado (el api no escribe cobros).
          */
         post: operations["createPlan"];
         delete?: never;
@@ -478,7 +486,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Empieza la autorización; la app abre `url` en el navegador. */
+        /**
+         * Empieza la autorización; la app abre `url` en el navegador.
+         * @description Hoy solo con la cookie del panel: la respuesta pone la cookie de vínculo
+         *     que exige `/oauth/callback`. Con bearer (app móvil) responde 501 hasta
+         *     que exista el regreso sin cookie (DECISIONS.md, D8).
+         */
         post: operations["connectProvider"];
         delete?: never;
         options?: never;
@@ -644,11 +657,15 @@ export interface components {
             clabeMasked: string;
             holder: string;
         };
+        /**
+         * @description `profile` y `bank` faltan para una operadora fija de la plataforma (sin
+         *     cuenta propia, ADR 0017): no tiene perfil editable ni cuenta en pey.
+         */
         Me: {
             operatorId: string;
             businessId: string;
             phone: components["schemas"]["Phone"];
-            profile: {
+            profile?: {
                 name: string;
                 clinic: string;
                 specialty?: string;
@@ -658,9 +675,23 @@ export interface components {
                 clabeMasked: string;
                 holder: string;
             };
-            bank: {
+            /**
+             * @description Registro de la CLABE en pey (worker, `apps/worker/src/compose/bank.ts`).
+             *     Mientras no esté `activa`, los cobros llegan a la cuenta de la
+             *     plataforma. `pendiente-manual`: la plataforma lo revisa a mano.
+             */
+            bank?: {
                 /** @enum {string} */
-                status: "por-registrar" | "pendiente" | "activa" | "rechazada";
+                status: "por-registrar" | "registrando" | "pendiente" | "activa" | "rechazada" | "pendiente-manual";
+                /** @enum {string} */
+                codiStatus?: "PENDING" | "PROCESSING" | "ACTIVE" | "ERROR";
+                /**
+                 * @description Código corto (p. ej. INVALID_CLABE, CODI_ERROR, INCIERTO, MANUAL); sin datos personales.
+                 * @example INVALID_CLABE
+                 */
+                reason?: string;
+                /** Format: date-time */
+                updatedAt?: string;
             };
             /** @enum {string} */
             channel: "en-corto" | "propio";
@@ -670,7 +701,11 @@ export interface components {
         Charge: {
             id: string;
             patient: {
-                id: string;
+                /**
+                 * @description El mismo `Patient.id` (publicId opaco) de /patients; null si el
+                 *     paciente ya no está en el directorio.
+                 */
+                id: string | null;
                 alias: string;
                 phoneLast4: string;
             };
@@ -704,6 +739,16 @@ export interface components {
             concept?: string;
             /** Format: date-time */
             verifiedAt: string;
+            /**
+             * @description CEP validado contra Banxico y adjunto por la operadora (evidencia
+             *     adicional; el pago ya estaba conciliado con pey). Solo se guardan las
+             *     huellas, no el documento: no hay enlace de descarga.
+             */
+            evidence?: {
+                sha256: string;
+                /** Format: date-time */
+                checkedAt: string;
+            };
         };
         PlanStep: {
             n: number;
@@ -752,6 +797,7 @@ export interface components {
             at: string;
         };
         Patient: {
+            /** @description Opaco; nunca deriva del teléfono (D9). */
             id: string;
             alias: string;
             phone: components["schemas"]["Phone"];
@@ -796,14 +842,34 @@ export interface components {
             planCreated: boolean;
             /** @default true */
             chatMessage: boolean;
-            /** @default false */
+            /**
+             * @description Reservada; `charge.updated` hoy llega solo por /events (sin push).
+             * @default false
+             */
             chargeUpdated: boolean;
+        };
+        /**
+         * @description `data` de cada push de Expo (el texto no lleva teléfonos ni CLABE).
+         *     Cada tipo respeta su preferencia: `payment.verified` →
+         *     `paymentVerified` («¡Ya cayó!» · «<alias> pagó $X»), `plan.created` →
+         *     `planCreated` («Tienes un plan por aprobar»), `chat.message` →
+         *     `chatMessage` (solo respuestas del asistente).
+         */
+        PushData: {
+            /** @enum {string} */
+            type: "payment.verified" | "plan.created" | "chat.message";
+            /** @description Con payment.verified. */
+            chargeId?: string;
+            /** @description Con plan.created. */
+            planId?: string;
+            /** @description Con chat.message. */
+            messageId?: string;
         };
         AppEvent: {
             /** @description Cursor (Last-Event-ID). */
             id: string;
             /** @enum {string} */
-            type: "charge.updated" | "payment.verified" | "plan.created" | "chat.message";
+            type: "charge.updated" | "payment.verified" | "plan.created" | "plan.updated" | "chat.message";
             /** Format: date-time */
             at: string;
             data: {
@@ -820,6 +886,10 @@ export interface components {
                 steps: number;
                 /** Format: date-time */
                 expiresAt: string;
+            } | {
+                planId: string;
+                /** @enum {string} */
+                status: "pending" | "done" | "rejected" | "expired";
             } | {
                 messageId: string;
                 /** @enum {string} */
@@ -1280,6 +1350,15 @@ export interface operations {
         responses: {
             /** @description Cobro cancelado. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Charge"];
+                };
+            };
+            /** @description Cancelación en cola; el cobro tal como está ahora. */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1753,6 +1832,15 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /** @description Ya está conectada. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Con bearer (app móvil); conectar desde el panel web. */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };

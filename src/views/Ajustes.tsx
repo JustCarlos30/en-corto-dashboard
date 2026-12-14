@@ -1,11 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { errorMessage, unwrap } from "../api/client";
-import type {
-  BankStatus,
-  Connection,
-  MeUpdate,
-  NotificationPreferences,
-} from "../api/types";
+import type { BankStatus, Connection, Me, MeUpdate } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { useAuth, useMe } from "../auth/AuthProvider";
@@ -17,11 +12,21 @@ import {
   formatPhone,
   parsePesos,
 } from "../lib/format";
+import {
+  PUSH_PREFS,
+  type PushPrefKey,
+  withPrefDefaults,
+} from "../lib/notifications";
 
 const BANK: Record<BankStatus, { label: string; tone: string; text: string }> =
   {
     "por-registrar": {
       label: "Por registrar",
+      tone: "warn",
+      text: "Estamos dando de alta tu CLABE con el banco.",
+    },
+    registrando: {
+      label: "Registrando",
       tone: "warn",
       text: "Estamos dando de alta tu CLABE con el banco.",
     },
@@ -40,16 +45,41 @@ const BANK: Record<BankStatus, { label: string; tone: string; text: string }> =
       tone: "bad",
       text: "El banco rechazó la cuenta. Revisa la CLABE y el titular.",
     },
+    "pendiente-manual": {
+      label: "En revisión",
+      tone: "warn",
+      text: "Revisamos tu cuenta a mano. Te avisamos por WhatsApp.",
+    },
   };
+
+type Profile = NonNullable<Me["profile"]>;
+type BankInfo = NonNullable<Me["bank"]>;
 
 export function Ajustes() {
   const { logout, state } = useAuth();
+  const me = useMe();
   return (
     <section>
       <PageHeader title="Ajustes" />
       <div className="settings">
-        <Profile />
-        <Bank />
+        {me.profile ? (
+          <ProfileCard profile={me.profile} phone={me.phone} />
+        ) : (
+          <section className="card" aria-labelledby="s-perfil">
+            <h2 id="s-perfil">Perfil</h2>
+            <p className="muted small">
+              Cuenta de la plataforma: no tiene perfil ni cuenta bancaria
+              propia.
+            </p>
+            <dl className="summary">
+              <dt>Teléfono (tu cuenta)</dt>
+              <dd className="mono">{formatPhone(me.phone)}</dd>
+            </dl>
+          </section>
+        )}
+        {me.profile && me.bank && (
+          <BankCard profile={me.profile} bank={me.bank} />
+        )}
         <Connections />
         <Notifications />
         <Sessions />
@@ -70,17 +100,16 @@ export function Ajustes() {
   );
 }
 
-function Profile() {
-  const me = useMe();
+function ProfileCard({ profile, phone }: { profile: Profile; phone: string }) {
   const api = useApi();
   const { setMe } = useAuth();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({
-    name: me.profile.name,
-    clinic: me.profile.clinic,
-    specialty: me.profile.specialty ?? "",
-    price: String(me.profile.priceMinor / 100),
-    deposit: String(me.profile.depositMinor / 100),
+    name: profile.name,
+    clinic: profile.clinic,
+    specialty: profile.specialty ?? "",
+    price: String(profile.priceMinor / 100),
+    deposit: String(profile.depositMinor / 100),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,13 +128,12 @@ function Profile() {
         "Revisa el anticipo: no puede ser mayor que la consulta.",
       );
     const body: MeUpdate = {};
-    if (form.name.trim() !== me.profile.name) body.name = form.name.trim();
-    if (form.clinic.trim() !== me.profile.clinic)
-      body.clinic = form.clinic.trim();
-    if (form.specialty.trim() !== (me.profile.specialty ?? ""))
+    if (form.name.trim() !== profile.name) body.name = form.name.trim();
+    if (form.clinic.trim() !== profile.clinic) body.clinic = form.clinic.trim();
+    if (form.specialty.trim() !== (profile.specialty ?? ""))
       body.specialty = form.specialty.trim() || null;
-    if (price !== me.profile.priceMinor) body.priceMinor = price;
-    if (deposit !== me.profile.depositMinor) body.depositMinor = deposit;
+    if (price !== profile.priceMinor) body.priceMinor = price;
+    if (deposit !== profile.depositMinor) body.depositMinor = deposit;
     if (Object.keys(body).length === 0) return setEditing(false);
     setBusy(true);
     setError(null);
@@ -130,21 +158,21 @@ function Profile() {
         <>
           <dl className="summary">
             <dt>Nombre</dt>
-            <dd>{me.profile.name}</dd>
+            <dd>{profile.name}</dd>
             <dt>Consultorio</dt>
-            <dd>{me.profile.clinic}</dd>
+            <dd>{profile.clinic}</dd>
             <dt>Especialidad</dt>
-            <dd>{me.profile.specialty || "—"}</dd>
+            <dd>{profile.specialty || "—"}</dd>
             <dt>Consulta</dt>
-            <dd>{formatMoney(me.profile.priceMinor)}</dd>
+            <dd>{formatMoney(profile.priceMinor)}</dd>
             <dt>Anticipo</dt>
             <dd>
-              {me.profile.depositMinor > 0
-                ? formatMoney(me.profile.depositMinor)
+              {profile.depositMinor > 0
+                ? formatMoney(profile.depositMinor)
                 : "Sin anticipo"}
             </dd>
             <dt>Teléfono (tu cuenta)</dt>
-            <dd className="mono">{formatPhone(me.phone)}</dd>
+            <dd className="mono">{formatPhone(phone)}</dd>
           </dl>
           {saved && (
             <p className="notice" role="status">
@@ -223,16 +251,21 @@ function Profile() {
   );
 }
 
-function Bank() {
-  const me = useMe();
+function BankCard({
+  profile,
+  bank: info,
+}: {
+  profile: Profile;
+  bank: BankInfo;
+}) {
   const api = useApi();
   const { setMe } = useAuth();
   const [editing, setEditing] = useState(false);
   const [clabe, setClabe] = useState("");
-  const [holder, setHolder] = useState(me.profile.holder);
+  const [holder, setHolder] = useState(profile.holder);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const bank = BANK[me.bank.status];
+  const bank = BANK[info.status];
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -242,7 +275,7 @@ function Bank() {
       if (problem) return setError(problem);
       body.clabe = cleanClabe(clabe);
     }
-    if (holder.trim() !== me.profile.holder) {
+    if (holder.trim() !== profile.holder) {
       if (holder.trim().length < 2)
         return setError("Escribe el nombre del titular.");
       body.holder = holder.trim();
@@ -270,9 +303,9 @@ function Bank() {
       </p>
       <dl className="summary">
         <dt>CLABE</dt>
-        <dd className="mono">{me.profile.clabeMasked}</dd>
+        <dd className="mono">{profile.clabeMasked}</dd>
         <dt>Titular</dt>
-        <dd>{me.profile.holder}</dd>
+        <dd>{profile.holder}</dd>
       </dl>
       {!editing ? (
         <button className="btn" type="button" onClick={() => setEditing(true)}>
@@ -440,16 +473,6 @@ function Connections() {
   );
 }
 
-const PREFS: Array<{ key: keyof NotificationPreferences; label: string }> = [
-  {
-    key: "paymentVerified",
-    label: "«¡Ya cayó!»: pago confirmado por el banco",
-  },
-  { key: "planCreated", label: "Plan nuevo para aprobar" },
-  { key: "chatMessage", label: "Respuesta del asistente" },
-  { key: "chargeUpdated", label: "Cambios en cobros" },
-];
-
 function Notifications() {
   const api = useApi();
   const prefs = useResource(
@@ -458,12 +481,13 @@ function Notifications() {
   );
   const [error, setError] = useState<string | null>(null);
 
-  async function toggle(key: keyof NotificationPreferences, value: boolean) {
+  async function toggle(key: PushPrefKey, value: boolean) {
     setError(null);
     const previous = prefs.data;
     if (!previous) return;
-    // Se manda el juego completo: el contrato acepta cualquier subconjunto.
-    const next = { ...previous, [key]: value };
+    // Se manda el juego completo (con las omisiones del contrato): el
+    // contrato acepta cualquier subconjunto.
+    const next = { ...withPrefDefaults(previous), [key]: value };
     prefs.setData(() => next);
     try {
       const updated = await unwrap(
@@ -478,7 +502,11 @@ function Notifications() {
 
   return (
     <section className="card" aria-labelledby="s-avisos">
-      <h2 id="s-avisos">Avisos en el teléfono</h2>
+      <h2 id="s-avisos">Avisos push</h2>
+      <p className="muted small">
+        Lo que te llega al teléfono con la app de En Corto. Aplica a todos tus
+        dispositivos.
+      </p>
       {prefs.loading ? (
         <Loading />
       ) : prefs.error && !prefs.data ? (
@@ -486,14 +514,16 @@ function Notifications() {
       ) : (
         <fieldset className="plain">
           <legend className="sr-only">Qué avisos recibes</legend>
-          {PREFS.map(({ key, label }) => (
+          {PUSH_PREFS.map(({ key, label, help }) => (
             <label key={key} className="check">
               <input
                 type="checkbox"
-                checked={Boolean(prefs.data?.[key])}
+                checked={withPrefDefaults(prefs.data)[key]}
                 onChange={(e) => toggle(key, e.target.checked)}
               />
-              {label}
+              <span>
+                {label} <span className="muted small">· {help}</span>
+              </span>
             </label>
           ))}
         </fieldset>

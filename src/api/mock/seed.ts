@@ -96,8 +96,14 @@ const TODAY: SeedPatient[] = [
   },
 ];
 
+/** La operadora de la demo siempre tiene perfil y cuenta (no es la fija de la plataforma). */
+export type DemoMe = Me & {
+  profile: NonNullable<Me["profile"]>;
+  bank: NonNullable<Me["bank"]>;
+};
+
 export interface SeedState {
-  me: Me;
+  me: DemoMe;
   patients: Patient[];
   charges: Charge[];
   plans: Plan[];
@@ -107,24 +113,29 @@ export interface SeedState {
   prefs: Required<NotificationPreferences>;
 }
 
+/** Id opaco de paciente como el `publicId` del backend (24 hex, D9). */
+export function patientId(n: number): string {
+  return `665f1c2a9b3e4d0000${n.toString(16).padStart(6, "0")}`;
+}
+
 export function seed(now: Date = new Date()): SeedState {
   const today = todayMx(now);
   const patients: Patient[] = TODAY.map((p, i) => ({
-    id: `pac_${i + 1}`,
+    id: patientId(i + 1),
     alias: p.alias,
     phone: p.phone,
     consent: true,
     reminders: true,
   }));
   patients.push({
-    id: "pac_13",
+    id: patientId(13),
     alias: "Luis Ramírez",
     phone: "5590817263",
     consent: true,
     reminders: false,
   });
   patients.push({
-    id: "pac_14",
+    id: patientId(14),
     alias: "Toño Garza",
     phone: "5501928374",
     consent: false,
@@ -273,7 +284,7 @@ export function seed(now: Date = new Date()): SeedState {
     },
   ];
 
-  const me: Me = {
+  const me: DemoMe = {
     operatorId: "op_demo",
     businessId: "biz_demo",
     phone: DEMO_PHONE,

@@ -51,6 +51,13 @@ type Result = { data?: unknown; error?: unknown; response: Response };
 export async function unwrap<R extends Result>(
   promise: Promise<R>,
 ): Promise<NonNullable<R["data"]>> {
+  return (await unwrapWithStatus(promise)).data;
+}
+
+/** Como `unwrap`, pero conserva el código (202 = en cola en el worker). */
+export async function unwrapWithStatus<R extends Result>(
+  promise: Promise<R>,
+): Promise<{ data: NonNullable<R["data"]>; status: number }> {
   let result: R;
   try {
     result = await promise;
@@ -66,7 +73,10 @@ export async function unwrap<R extends Result>(
   if (result.error !== undefined || !result.response.ok) {
     throw toError(result.error, result.response);
   }
-  return result.data as NonNullable<R["data"]>;
+  return {
+    data: result.data as NonNullable<R["data"]>,
+    status: result.response.status,
+  };
 }
 
 export function errorMessage(error: unknown): string {

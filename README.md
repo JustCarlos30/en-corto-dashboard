@@ -73,7 +73,7 @@ Un teléfono sin cuenta abre una sesión `signup`: formulario de alta (CLABE con
 
 ## Simulador
 
-`src/api/mock/` implementa el contrato en el navegador, con los datos de la landing: 12 citas de $550, Ana paga, Luis manda captura y sigue pendiente. Entra con `55 1234 5678` y el código `123456` (lo devuelve `testCode`, como el modo de prueba del backend); otro número abre el alta. Cada 12 s el «banco» confirma un pendiente (menos Luis) y llegan `charge.updated` y `payment.verified` por SSE. Vive en memoria: recargar reinicia datos y sesión.
+`src/api/mock/` implementa el contrato en el navegador, con los datos de la landing: 12 citas de $550, Ana paga, Luis manda captura y sigue pendiente. Entra con `55 1234 5678` y el código `123456` (lo devuelve `testCode`, como el modo de prueba del backend); otro número abre el alta. Cada 12 s el «banco» confirma un pendiente (menos Luis) y llegan `charge.updated` y `payment.verified` por SSE. Aprobar, rechazar o vencer un plan publica `plan.updated`. Con `workerMs` (opción de `createMockBackend`) simula un worker lento: cancelar responde 202 y aprobar deja el plan `pending` hasta el evento. Los pacientes usan ids opacos de 24 hex, como el `publicId` del backend. Vive en memoria: recargar reinicia datos y sesión.
 
 ## Contrato
 
