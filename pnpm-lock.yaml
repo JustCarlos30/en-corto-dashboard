@@ -12,8 +12,8 @@ importers:
         specifier: 5.3.1
         version: 5.3.1
       '@fontsource/hanken-grotesk':
-        specifier: 5.2.8
-        version: 5.2.8
+        specifier: 5.3.1
+        version: 5.3.1
       openapi-fetch:
         specifier: 0.17.0
         version: 0.17.0
@@ -221,8 +221,8 @@ packages:
   '@fontsource/bricolage-grotesque@5.3.1':
     resolution: {integrity: sha512-8b93vJLxxTPwxuqu/FCYLsne2aUdHhG+Ls5mLwaN1rqBrFv3P6ReIWtxGjlcjfTvOdAW9Vuap53THxF6DErM9A==}
 
-  '@fontsource/hanken-grotesk@5.2.8':
-    resolution: {integrity: sha512-J/e6hdfNCbyc4WK5hmZtk0zjaIsFx3pvCdPVxY25iYw2C9v1ZggGz4nfHnRjMhcz4WfaadUuwLNtvj8sQ70tkg==}
+  '@fontsource/hanken-grotesk@5.3.1':
+    resolution: {integrity: sha512-y52alRCQgLPrl7ugQZd7COvLfp4oSzgKJtKE/7Gry3gGQa2dsK1yrsHPGQvI3n2aFS83AZSg/kLyhfg/TTZyhQ==}
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -1437,7 +1437,7 @@ snapshots:
 
   '@fontsource/bricolage-grotesque@5.3.1': {}
 
-  '@fontsource/hanken-grotesk@5.2.8': {}
+  '@fontsource/hanken-grotesk@5.3.1': {}
 
   '@jridgewell/resolve-uri@3.1.3': {}
 
