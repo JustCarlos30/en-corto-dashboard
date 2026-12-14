@@ -1,0 +1,93 @@
+/* Tokens tomados de en-corto-landing (src/styles/landing.css, :root). */
+:root {
+  --bg: #0e0f0c;
+  --surface: #1b1d15;
+  --line: #2a2d22;
+  --ink: #f2f3ec;
+  --ink-2: #a9ac9e;
+  --ink-3: #7d8072;
+  --accent: #c8f135;
+  --accent-ink: #0e0f0c;
+  --wa-out: #005c4b;
+  --display: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  --text: "Hanken Grotesk", system-ui, sans-serif;
+  --gutter: clamp(1rem, 5vw, 5rem);
+  --r-surface: 1rem;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html {
+  color-scheme: dark;
+  background: var(--bg);
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 1rem / 1.5 var(--text);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100svh;
+}
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.shell {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+.hdr {
+  display: flex;
+  align-items: center;
+  height: 4rem;
+  padding-inline: var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  font: 600 1.25rem / 1 var(--display);
+  letter-spacing: -.01em;
+}
+.brand::after {
+  content: "";
+  display: inline-block;
+  width: .45rem;
+  height: .45rem;
+  margin-left: .3rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2.5rem var(--gutter);
+}
+.page h1 {
+  font: 600 clamp(2rem, 4vw, 3rem) / 1.05 var(--display);
+  letter-spacing: -.02em;
+  margin-bottom: 1.5rem;
+}
+.empty {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-surface);
+  padding: 2.5rem 1.5rem;
+}
+.empty-title {
+  font-weight: 600;
+  font-size: 1.125rem;
+}
+.empty-text {
+  color: var(--ink-2);
+  margin-top: .35rem;
+  max-width: 40ch;
+}

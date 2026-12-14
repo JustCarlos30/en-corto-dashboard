@@ -1,0 +1,22 @@
+name: promotion
+# Una sola rama larga: todo entra a main por PR desde una rama de trabajo.
+# Dependabot también apunta a main.
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  promotion:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Origen permitido
+        env:
+          HEAD: ${{ github.head_ref }}
+        run: |
+          allowed='^(feature|fix|chore|docs|refactor|test|ci|perf|build|hotfix|dependabot)/.+$'
+          if [[ ! "$HEAD" =~ $allowed ]]; then
+            echo "::error::${HEAD} no puede integrarse en main. Usa una rama feature/*, fix/*, chore/*, docs/*, refactor/*, test/*, ci/*, perf/*, build/*, hotfix/* o dependabot/*."
+            exit 1
+          fi

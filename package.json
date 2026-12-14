@@ -1,0 +1,38 @@
+{
+  "name": "@encorto/dashboard",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dashboard web de En Corto (Vite + React): cliente de la API HTTP del backend.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm lint && pnpm typecheck && pnpm build",
+    "setup:tools": "bash scripts/setup-gitleaks.sh",
+    "prepare": "lefthook install"
+  },
+  "dependencies": {
+    "@fontsource/bricolage-grotesque": "5.3.1",
+    "@fontsource/hanken-grotesk": "5.2.8",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4",
+    "@commitlint/cli": "19.6.0",
+    "@commitlint/config-conventional": "19.6.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "lefthook": "1.9.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.3"
+  },
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22"
+  }
+}
