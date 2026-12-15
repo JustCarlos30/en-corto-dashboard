@@ -1,94 +1,110 @@
 # En Corto · dashboard
 
-Dashboard web (Vite + React 19 + TypeScript estricto) de En Corto: cobra tus consultas con CoDi y te avisa «¡Ya cayó!» cuando el banco confirma.
+La web de la profesional: donde chatea con su equipo, aprueba lo que propone y ve sus cobros. Es uno de los cinco repos de En Corto (Vite + React 19 + TypeScript estricto); el producto completo, los diagramas de arquitectura y el estado del proyecto están en el repo padre: [JustCarlos30/en-corto](https://github.com/JustCarlos30/en-corto) (`README`, `AGENTS.md` y `docs/`).
 
-Parte del monorepo [en-corto](https://github.com/JustCarlos30/en-corto) (submodule `dashboard/`). La profesional trabaja desde la app y la web; WhatsApp es solo para el paciente. Es un cliente de la API v1 de [en-corto-backend](https://github.com/JustCarlos30/en-corto-backend). No contiene lógica de negocio: las reglas viven en el backend y aquí solo se respetan al mostrar.
+## Qué es En Corto
+
+Un equipo de agentes para profesionales independientes en México (terapeutas, dentistas, nutriólogas…). La profesional chatea con su equipo desde la app o la web; el equipo lleva su agenda, recuerda, y propone citas, cobros con CoDi, recordatorios y mensajes. Nada que toque a un paciente o a un cobro se ejecuta sin su «sí». Sus pacientes no instalan nada: reciben todo por WhatsApp y pagan con CoDi. Cuando el banco confirma el pago, a ella le llega «¡Ya cayó!».
+
+## Qué hace este repo
+
+Es la cara web de la profesional (la app móvil es la otra, en [en-corto-mobile](https://github.com/JustCarlos30/en-corto-mobile)). Entra con su cuenta de Google y encuentra:
+
+- **Chat**: la casa. Escribe a su equipo y ve quién propone cada paso; las respuestas llegan en vivo.
+- **Feed**: lo que cae: pagos («¡Ya cayó!»), cobros, recordatorios y avisos de sus pacientes.
+- **Finanzas**: lo confirmado hoy, en la semana y en el mes, pagados contra por caer.
+- **Conectores**: banco (CoDi), Google Calendar y WhatsApp, con su estado real.
+- **Apariencia**: tema oscuro, claro o el del sistema.
+- **Creación de contenido (próximamente)**: todavía no hace nada.
+- En «Más»: **Por aprobar** (lo que su equipo propone y espera su sí), agenda, formularios de «Nuevo», pacientes, cobros, pagos, avisos, lo que ha hecho su equipo, «Quién es quién», el alma del equipo y ajustes.
+
+Aquí no hay lógica de negocio: las reglas viven en el [backend](https://github.com/JustCarlos30/en-corto-backend) y esta web solo las respeta al mostrar. Nada que mueva dinero o le escriba a un paciente sale sin aprobar un plan en «Por aprobar»; «¡Ya cayó!» solo aparece si la API dice `verified` o llega `payment.verified`.
+
+```mermaid
+flowchart LR
+  pro(["La profesional"]) --> web
+  subgraph este["este repo"]
+    web["en-corto-dashboard<br/>web en /app/"]
+  end
+  web -->|"API v1 + eventos en vivo"| backend["en-corto-backend<br/>api y worker"]
+  backend --> pey["pey<br/>cobros CoDi"]
+  backend --> kapso["Kapso<br/>WhatsApp del paciente"]
+  web -->|"entrar con Google"| google["Google"]
+  mobile["en-corto-mobile<br/>app"] -->|"misma API v1"| backend
+  infra["en-corto-infra<br/>bucket y CloudFront"] -.->|"sirve /app/"| web
+```
+
+## Para correrlo
+
+Requiere Node 22 y pnpm 9.
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm setup:tools   # gitleaks en .tools/bin (lo usa el hook pre-commit)
-pnpm dev           # http://localhost:5173/app/ con el simulador (sin backend)
+pnpm dev           # http://localhost:5173/app/ con el simulador, sin backend
 pnpm check         # lint + typecheck + pruebas + build
 ```
 
-## Contra el backend
+Dentro de un checkout del repo padre (donde este repo es un submódulo) usa `pnpm install --ignore-workspace --frozen-lockfile`, para que pnpm no tome el workspace del padre.
 
-```sh
-cp .env.example .env   # VITE_API_URL=https://… (origen del api, sin /v1)
-pnpm dev
-```
+| Comando | Qué hace |
+| --- | --- |
+| `pnpm dev` | Servidor de desarrollo. Sin `VITE_API_URL` usa el simulador. |
+| `VITE_API_MOCK=1 pnpm dev` | Fuerza el simulador aunque haya `VITE_API_URL`. |
+| `pnpm build` · `pnpm preview` | Build de producción (`tsc --noEmit && vite build`) y vista previa. |
+| `pnpm lint` · `pnpm typecheck` · `pnpm test` | Biome, TypeScript y Vitest por separado. |
+| `pnpm api:types` | Regenera `src/api/schema.d.ts` desde `openapi/openapi.yaml`. |
+
+**Contra un backend.** `cp .env.example .env` (trae `VITE_API_URL` apuntando a un backend local) y `pnpm dev`. El backend debe incluir el origen del dashboard en `API_CORS_ORIGINS`.
+
+**Simulador** (`src/api/mock/`). Implementa el contrato en el navegador con datos de demo (12 citas de $550, el banco confirma las pendientes salvo la de Luis, cada 12 s llegan `charge.updated` y `payment.verified` por SSE). «Entrar con Google» entra a la cuenta de demo; «Simulador: probar como cuenta nueva» recorre el alta. Vive en memoria: recargar reinicia datos y sesión.
+
+## Mapa de carpetas
+
+| Ruta | Qué hay |
+| --- | --- |
+| `src/views/` | Una vista por pantalla (Chat, Feed, Finanzas, Conectores, Planes = «Por aprobar», Cobros, Pagos, Pacientes, Alma, Ajustes…), con sus pruebas. |
+| `src/lib/` | Lógica de presentación pura y probada: navegación (`navigation.ts`), el equipo de agentes (`agents.ts`, `team.ts`), feed, finanzas, pasos de plan, CLABE. |
+| `src/api/` | Cliente de la API v1 ([`README`](src/api/README.md)): `client.ts`, sesión (`authFetch.ts`, `tokens.ts`), eventos en vivo (`sse.ts`), tipos generados (`schema.d.ts`) y el simulador (`mock/`). |
+| `src/auth/` | Entrar con Google, alta de cuenta nueva. |
+| `src/app/` · `src/components/` · `src/events/` · `src/onboarding/` | Estructura de la app, componentes de interfaz, proveedores de eventos y avisos («¡Ya cayó!») y la plática de alta. |
+| `openapi/openapi.yaml` | Copia del contrato del backend. |
+| `scripts/aws/` | Publicación del build al bucket. |
+
+## Configuración
+
+Solo lo que empieza con `VITE_` llega al navegador; nada de esto es secreto.
 
 | Variable | Qué hace |
 | --- | --- |
-| `VITE_API_URL` | Origen del backend. Vacío = mismo origen que el dashboard. |
+| `VITE_API_URL` | Origen del backend, sin `/v1`. Vacío = mismo origen que el dashboard. |
 | `VITE_API_MOCK` | `1` usa el simulador; `0` lo apaga. En `pnpm dev` sin `VITE_API_URL` el simulador es el modo por omisión; en `pnpm build` solo se enciende con `1`. |
 
-El backend debe incluir el origen del dashboard en `API_CORS_ORIGINS`.
+Sin variables, `pnpm build` produce la versión de producción: api en el mismo origen (`/v1`) y sin simulador.
 
-## Publicación
+### Sesión
 
-El dashboard se sirve en `https://<dominio-del-api>/app/`, el mismo origen que el api: así usa la cookie del panel (modo cookie) sin CORS ni tokens en JavaScript. Vite construye con `base: "/app/"` y el router cuelga de `/app`; CloudFront reescribe `/app/*` a `/app/index.html` para los enlaces profundos.
+La única forma de entrar es «Entrar con Google». El botón hace `POST /login/start` (mismo origen, fuera de `/v1`) y navega a Google; el api vuelve a `/app/#login=ok&code=…` (o a `#login=<motivo>` si algo falló), la app borra el hash, canjea el código una sola vez en `POST /v1/auth/google/exchange` y guarda el par de tokens. El access token vive solo en memoria; el refresh token, en memoria y en `sessionStorage` para sobrevivir a una recarga, y rota en cada uso. Una cuenta de Google nueva abre el alta (CLABE con dígito verificador, resumen y «Sí, activar mi cuenta») y luego «Deja lista tu cuenta» (banco y calendario). Detalle del acceso: D19 en `docs/api/DECISIONS.md` del [backend](https://github.com/JustCarlos30/en-corto-backend).
 
-Sin variables, `pnpm build` produce la versión de producción: api en el mismo origen (`/v1`), `credentials: "include"` y sin simulador.
+Compromiso conocido del modo bearer: un script inyectado en este origen podría leer el refresh token de `sessionStorage`. Lo acotan: sin scripts de terceros ni HTML sin escapar, rotación (el reuso revoca la familia), vida de pestaña y revocar sesiones desde Ajustes. Se recomienda servirlo en el origen del api con una CSP estricta (`script-src 'self'`), que es como se publica.
 
-Cada push a `main` (salvo cambios solo en `.md`) o un `workflow_dispatch` corre `.github/workflows/release.yml`: `pnpm check` (incluye el build), credenciales temporales por OIDC y `scripts/aws/publish-app.sh`, que sube `dist/` a `s3://$APP_BUCKET/app/` (assets con hash un año e `immutable`; `index.html` y lo demás cinco minutos; primero lo nuevo, al final se borra lo viejo) e invalida `/app/*`.
+El código todavía contiene un modo de cookie de panel (`src/api/cookieSession.ts`, `AuthProvider.tsx`): es un resto de las sesiones por cookie que el backend retira en #30; no es una forma de entrar y no debe extenderse.
 
-Variables del environment `release-dashboard` en GitHub:
+Google Calendar con bearer (D8): `POST /connections/google-calendar/connect` devuelve `url`, `binding` y `expiresAt`; el `binding` se guarda en `sessionStorage`, Google vuelve a `/app/#conexion=…` y se completa con `POST /connections/google-calendar/complete` (5 minutos). Código: `src/lib/calendarConnect.ts` y `src/app/calendar.tsx`.
 
-| Variable | Qué es |
-| --- | --- |
-| `AWS_ROLE_ARN` | Rol que asume el workflow por OIDC (solo puede escribir en `app/` del bucket e invalidar la distribución). |
-| `AWS_REGION` | Región de AWS. |
-| `APP_BUCKET` | Bucket donde vive el prefijo `app/`. |
-| `APP_DISTRIBUTION_ID` | Distribución de CloudFront del dominio del api. |
+## Qué pasa al mergear a `main`
 
-Para publicar a mano: `bash scripts/aws/assert-temporary-credentials.sh` (rechaza llaves permanentes), `pnpm build` y `APP_BUCKET=… APP_DISTRIBUTION_ID=… bash scripts/aws/publish-app.sh`.
+`release.yml` (ignora cambios que solo tocan `.md`, o se lanza a mano):
 
-## Vistas
+1. Corre `pnpm check` (lint, typecheck, pruebas y build) sin `VITE_API_URL` ni `VITE_API_MOCK`: el build usa el mismo origen.
+2. Asume un rol de AWS por OIDC (environment `release-dashboard`; el script `assert-temporary-credentials.sh` rechaza llaves permanentes).
+3. `scripts/aws/publish-app.sh` sube `dist/` al prefijo `app/` del bucket (assets con hash un año e `immutable`; `index.html` y lo demás cinco minutos; primero lo nuevo, al final se borra lo viejo) e invalida `/app/*` en CloudFront.
 
-- **Hoy**: agenda del día con «Día anterior», «Siguiente», «Hoy» y selector de fecha; «Van X de Y · $ confirmado» del día elegido y plan pendiente. En vivo por `/v1/events`.
-- **Nuevo**: formularios para Cobrar, Nueva cita, Recordatorio y Asistencia. Arman los pasos de `POST /plans` (mismo formato que propone el chat) y llevan a Por aprobar; nunca crean un cobro directo. Reagendar no lo expresa `POST /plans`: deja el mensaje escrito en el Chat. También se llega desde el detalle de una cita, de un paciente y desde Hoy.
-- **Por aprobar** (ruta `/planes`): pasos del plan; aprobar todo, aprobar seleccionados o rechazar; vencimiento.
-- **El alma de tu equipo** (`/alma`, desde Ajustes y Tu equipo): voz, trato, presentación y reglas de trabajo con ejemplo vivo. Cambia cómo redacta y propone el equipo; no cambia la aprobación, los mensajes fijos de WhatsApp ni la confirmación de pagos. `GET/PUT /v1/soul`; si el servidor responde 404 la pantalla dice que aún no está disponible.
-- **Chat**: historial con En Corto y su equipo de agentes visible (quién propone cada paso) y envío; la respuesta llega por eventos.
-- **Cobros**: filtros por fechas y estado, detalle y cancelación.
-- **Pagos**: solo pagos verificados por el banco, con enlace al CEP de Banxico.
-- **Pacientes**: búsqueda, «Cargar más», detalle con historial y acciones (Cobrar, Nueva cita), alta y lista pegada (200 por lote).
-- **Avisos**: lo que hacen tus pacientes (`patient.alert`). Solo dura la sesión abierta: no hay historial en el servidor.
-- **Equipo**: los seis roles de En Corto y qué propone cada uno.
-- **Listo**: «Deja lista tu cuenta» una sola vez tras el alta (cuenta bancaria y calendario).
-- **Ajustes**: perfil, cuenta bancaria y su estado, Google Calendar, avisos, sesiones, memoria y salir.
+Eso **publica a producción**. El bucket y la distribución los crea [en-corto-infra](https://github.com/JustCarlos30/en-corto-infra) (stack `foundation`); la web se sirve en `/app/` del mismo origen que el api, y CloudFront reescribe `/app/*` a `/app/index.html` para los enlaces profundos. Variables del environment `release-dashboard`: `AWS_ROLE_ARN`, `AWS_REGION`, `APP_BUCKET`, `APP_DISTRIBUTION_ID`. Para publicar a mano: `bash scripts/aws/assert-temporary-credentials.sh`, `pnpm build` y `APP_BUCKET=… APP_DISTRIBUTION_ID=… bash scripts/aws/publish-app.sh`.
 
-Reglas que la interfaz respeta:
+## Contrato con el backend
 
-- Nada que mueva dinero o le escriba a un paciente sale sin aprobar un plan. El dashboard solo propone (chat o formularios de «Nuevo») y aprueba lo que la operadora marca.
-- «¡Ya cayó!» solo aparece si la API dice `verified` o llega `payment.verified`.
-- Teléfonos de pacientes y CLABE se muestran como los entrega la API (`•••• 1234`).
-
-## Sesión
-
-Dos modos, que se eligen solos al arrancar:
-
-1. **Cookie del panel**: si el dashboard se sirve en el mismo origen que el api y ya hay una cookie del panel, se usa (`credentials: "include"`). No hay tokens en JavaScript.
-2. **Bearer**: la única forma de entrar es «Entrar con Google» (D19 del backend). El botón hace `POST /login/start` con `{ "return": "app" }` (mismo origen, fuera de `/v1`) y navega a Google; el api vuelve a `/app/#login=ok&code=<43 caracteres>` o a `/app/#login=<no-vinculada|sin-verificar|vencido|error|limite>`. Lo primero que hace la app es borrar el hash; luego canjea el código (una sola vez, sin `verifier`) en `POST /v1/auth/google/exchange` y guarda el par de tokens. `scope: "signup"` (cuenta de Google nueva) sigue al alta. `Me.phone` puede ser `null`. El access token vive solo en memoria; el refresh token en memoria y en `sessionStorage` para sobrevivir a una recarga de la pestaña. Se refresca antes de vencer y ante un 401 (una sola petición de refresh compartida); cada refresh rota el token. Si el refresh falla con 401 (vencido, revocado o reutilizado) se borra la sesión y se pide entrar de nuevo. En el simulador el botón entra directo a la cuenta de demo, y «Simulador: probar como cuenta nueva» recorre el alta.
-
-**Compromiso XSS del modo bearer.** Un script inyectado en este origen podría leer el refresh token de `sessionStorage`. Lo acotan: sin scripts de terceros ni HTML sin escapar, rotación en cada uso (el reuso revoca toda la familia), vida de pestaña de `sessionStorage` y revocar sesiones desde Ajustes. Para producción se recomienda servir el dashboard en el origen del api (modo cookie) y una CSP estricta (`script-src 'self'`) en el servidor que lo entregue.
-
-Un teléfono sin cuenta abre una sesión `signup`: formulario de alta (CLABE con dígito verificador), resumen y «Sí, activar mi cuenta». Después, una sola vez, «Deja lista tu cuenta» (`/listo`): cuenta bancaria (estado, reintento y corrección de la CLABE; se actualiza con `bank.updated`) y calendario. Se puede saltar y todo vive también en Ajustes.
-
-### Conectar Google Calendar con bearer (D8)
-
-`POST /connections/google-calendar/connect` con `{ "return": "web" }` devuelve `url`, `binding` y `expiresAt`. El `binding` se guarda en `sessionStorage` (nunca en la URL), se abre `url` en una ventana emergente (o en la misma pestaña si el navegador la bloquea) y Google vuelve a `/app/#conexion=autorizado|cancelado|vencido&proveedor=…[&state=…&ticket=…]`. Con `autorizado` se llama a `POST /connections/google-calendar/complete` con `{ state, ticket, binding }` desde la misma sesión (5 minutos). La ventana emergente le pasa la vuelta a quien la abrió con `postMessage` (se valida origen y ventana) y se cierra; el hash se limpia al leerlo. Con la cookie del panel el flujo sigue como antes (sin cuerpo). Código: `src/lib/calendarConnect.ts` y `src/app/calendar.tsx`.
-
-## Simulador
-
-`src/api/mock/` implementa el contrato en el navegador, con los datos de la landing: 12 citas de $550, Ana paga, Luis manda captura y sigue pendiente. «Entrar con Google» entra a la cuenta de demo sin salir del navegador; el botón «cuenta nueva» abre el alta. Cada 12 s el «banco» confirma un pendiente (menos Luis) y llegan `charge.updated` y `payment.verified` por SSE. Aprobar, rechazar o vencer un plan publica `plan.updated`. Con `workerMs` (opción de `createMockBackend`) simula un worker lento: cancelar responde 202 y aprobar deja el plan `pending` hasta el evento. Los pacientes usan ids opacos de 24 hex, como el `publicId` del backend. Vive en memoria: recargar reinicia datos y sesión.
-
-También simula lo nuevo del contrato: dos planes pendientes a la vez (el del asistente y un «Mover cita» pedido por un paciente), `Mover` y `Mensaje` con los mismos motivos 422 del servidor (Luis Peña y Fernanda Cruz escribieron hace poco; Ana López no, así que su mensaje se rechaza; Héctor Rangel pidió BAJA), `patient.alert` mientras la sesión está abierta, el registro de CLABE con `bank.updated` (una cuenta nueva sale rechazada la primera vez y se activa al reintentar) y el calendario con bearer de ida y vuelta. Para probar las otras vueltas de Google, abre `/app/?calendario=cancelado` o `?calendario=vencido` antes de entrar.
-
-## Contrato
-
-`openapi/openapi.yaml` es copia de `docs/api/openapi.yaml` del backend. Para actualizarlo:
+`openapi/openapi.yaml` es copia de `docs/api/openapi.yaml` del backend. Para actualizarla:
 
 ```sh
 gh api repos/JustCarlos30/en-corto-backend/contents/docs/api/openapi.yaml \
@@ -96,3 +112,9 @@ gh api repos/JustCarlos30/en-corto-backend/contents/docs/api/openapi.yaml \
 pnpm api:types     # regenera src/api/schema.d.ts
 pnpm typecheck     # marca lo que cambió
 ```
+
+## Estado y documentación
+
+- Para agentes de código y quien se suma al repo: [`AGENTS.md`](AGENTS.md).
+- No hay `docs/` propio: las decisiones de la API están en `docs/api/DECISIONS.md` del backend y la visión general en el repo padre.
+- Todavía no se ha verificado un pago real con pey de punta a punta; esta web se ha probado con el simulador y con el backend en pruebas.
