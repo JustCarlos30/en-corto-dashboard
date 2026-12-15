@@ -6,6 +6,7 @@ import { useApi } from "../app/context";
 import { useDebounced } from "../app/useDebounced";
 import { useResource } from "../app/useResource";
 import { formatDateTime, formatMoney, formatPhone } from "../lib/format";
+import { PicksSkeleton } from "./Skeleton";
 
 export function PatientPicker({
   value,
@@ -80,9 +81,7 @@ export function PatientPicker({
         </small>
       )}
       {list.loading ? (
-        <p className="muted small" role="status">
-          Buscando…
-        </p>
+        <PicksSkeleton label="Buscando pacientes" />
       ) : list.error && !list.data ? (
         <p className="error" role="alert">
           No pude buscar pacientes. Intenta de nuevo.

@@ -11,12 +11,12 @@ import type { Charge, PaymentStatus } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { AgentTag } from "../components/AgentAvatar";
+import { DetailSkeleton, ListSkeleton } from "../components/Skeleton";
 import {
   canCancel,
   Empty,
   ErrorState,
   isUnpaid,
-  Loading,
   PageHeader,
   STATUS_OPTIONS,
   StatusBadge,
@@ -149,7 +149,7 @@ export function Cobros() {
       </form>
 
       {list.loading ? (
-        <Loading label="Cargando cobros" />
+        <ListSkeleton label="Cargando cobros" lead="date" />
       ) : list.error && !list.data ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : items.length === 0 ? (
@@ -275,7 +275,7 @@ export function CobroDetalle() {
         </Link>
       </p>
       {charge.loading ? (
-        <Loading label="Cargando cobro" />
+        <DetailSkeleton label="Cargando cobro" fields={6} />
       ) : charge.error && !c ? (
         <ErrorState error={charge.error} onRetry={charge.reload} />
       ) : c ? (

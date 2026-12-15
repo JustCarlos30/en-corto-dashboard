@@ -7,7 +7,8 @@ import { errorMessage, unwrap } from "../api/client";
 import type { Soul, SoulInput } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
-import { ErrorState, Loading, PageHeader } from "../components/ui";
+import { FormSkeleton } from "../components/Skeleton";
+import { ErrorState, PageHeader } from "../components/ui";
 import {
   countRules,
   INTRODUCTION_MAX,
@@ -42,7 +43,11 @@ export function Alma() {
         Cambia cómo redacta y cómo propone; lo apruebas tú, como siempre.
       </p>
       {soul.loading ? (
-        <Loading />
+        <FormSkeleton
+          label="Cargando cómo trabaja tu equipo"
+          fields={3}
+          card={false}
+        />
       ) : soul.error && !soul.data ? (
         soulNotDeployed(soul.error) ? (
           <p className="notice" role="status">

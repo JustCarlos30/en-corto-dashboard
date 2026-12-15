@@ -8,7 +8,8 @@ import { unwrap } from "../api/client";
 import type { Charge } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
-import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
+import { RowsSkeleton } from "../components/Skeleton";
+import { Empty, ErrorState, PageHeader } from "../components/ui";
 import { useAlerts } from "../events/AlertsProvider";
 import { useLive } from "../events/EventsProvider";
 import { describeAlert } from "../lib/alerts";
@@ -100,7 +101,7 @@ export function Avisos() {
 
       <h2 className="section-title">Pendiente ahora</h2>
       {loadingNow ? (
-        <Loading label="Revisando lo pendiente" />
+        <RowsSkeleton label="Revisando lo pendiente" rows={2} />
       ) : failedNow && !pendingPlans.data && !unknown.data ? (
         <ErrorState error={failedNow} onRetry={reload} />
       ) : patientPlans.length === 0 && unknownCharges.length === 0 ? (

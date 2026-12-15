@@ -9,7 +9,8 @@ import { useResource } from "../app/useResource";
 import { useAuth } from "../auth/AuthProvider";
 import { bankView } from "../lib/bank";
 import { clabeError, cleanClabe } from "../lib/clabe";
-import { ErrorState, Loading } from "./ui";
+import { RowsSkeleton } from "./Skeleton";
+import { ErrorState } from "./ui";
 
 type Profile = NonNullable<Me["profile"]>;
 type BankInfo = NonNullable<Me["bank"]>;
@@ -251,7 +252,7 @@ export function CalendarCard({
       <h2 id={id}>{title}</h2>
       {intro && <p className="muted small">{intro}</p>}
       {list.loading ? (
-        <Loading />
+        <RowsSkeleton label="Cargando conexiones" rows={2} />
       ) : list.error && !list.data ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : !list.data?.available ? (

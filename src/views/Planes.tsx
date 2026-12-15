@@ -12,7 +12,8 @@ import {
   ProcessRow,
   Working,
 } from "../components/Process";
-import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
+import { CardsSkeleton } from "../components/Skeleton";
+import { Empty, ErrorState, PageHeader } from "../components/ui";
 import { useEvents, useLive } from "../events/EventsProvider";
 import { AGENT_FOR_MISSING, agentForStep } from "../lib/agents";
 import { formatDateTime, relativeMinutes } from "../lib/format";
@@ -491,7 +492,7 @@ export function Planes() {
       )}
 
       {plans.loading ? (
-        <Loading label="Cargando planes" />
+        <CardsSkeleton label="Cargando lo que está por aprobar" count={2} />
       ) : plans.error && !plans.data ? (
         <ErrorState error={plans.error} onRetry={plans.reload} />
       ) : plans.data?.items.length === 0 ? (
