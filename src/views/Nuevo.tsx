@@ -1,6 +1,6 @@
 // «Nuevo»: acciones de la operadora sin pasar por el chat. Cada formulario
 // arma los pasos de POST /plans (que el servidor valida con el mismo
-// `parseOperation` que el asistente) y lleva a Planes para aprobar. Aquí nunca
+// `parseOperation` que el asistente) y lleva a Por aprobar. Aquí nunca
 // se crea un cobro directo: el formulario propone, la operadora aprueba y el
 // servidor verifica.
 import { type FormEvent, type ReactNode, useId, useState } from "react";
@@ -104,7 +104,7 @@ function Field({
   );
 }
 
-/** POST /plans y, si sale bien, a Planes para aprobar. */
+/** POST /plans y, si sale bien, a Por aprobar. */
 function usePropose() {
   const api = useApi();
   const navigate = useNavigate();
@@ -179,8 +179,8 @@ export function Nuevo() {
         Preparar una acción
       </h2>
       <p className="muted lead">
-        Llena el formulario y te dejo un plan para aprobar en Planes. No sale
-        nada hasta que lo apruebes.
+        Llena el formulario y te dejo un plan en Por aprobar. No sale nada hasta
+        que lo apruebes.
       </p>
       <div className="tabs wrap" role="group" aria-label="Qué quieres hacer">
         {KINDS.map((k) => (
@@ -656,7 +656,7 @@ function AttendanceForm({ params }: { params: URLSearchParams }) {
   );
 }
 
-/** Reagendar: `Mover <cita> | <fecha nueva>`; la operadora aprueba en Planes. */
+/** Reagendar: `Mover <cita> | <fecha nueva>`; la operadora aprueba en Por aprobar. */
 function RescheduleForm({ params }: { params: URLSearchParams }) {
   const base = useId();
   const { propose, busy, error } = usePropose();

@@ -47,6 +47,10 @@ function FirstSteps() {
           <li>
             Revisa tu <Link to="/listo">cuenta bancaria y tu calendario</Link>.
           </li>
+          <li>
+            Opcional: define <Link to="/alma">el alma de tu equipo</Link>, cómo
+            habla y cómo trabaja con tus pacientes.
+          </li>
         </ol>
       </Empty>
     );

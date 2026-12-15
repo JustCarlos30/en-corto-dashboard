@@ -6,6 +6,9 @@
 const LOGIN_OUTCOMES: Record<string, string> = {
   "revisa-whatsapp":
     "Esa cuenta de Google todavía no está vinculada. Si te escribimos por WhatsApp para confirmarla, responde ahí; si no, entra con tu número y tu código.",
+  // El servidor del camino único ya no confirma por WhatsApp: manda esto.
+  "no-vinculada":
+    "Esa cuenta de Google no está vinculada a ninguna cuenta de En Corto. Entra con tu número y tu código.",
   "sin-vincular":
     "Esa cuenta de Google no está vinculada a ninguna cuenta de En Corto. Entra con tu número y tu código.",
   "ya-vinculada":

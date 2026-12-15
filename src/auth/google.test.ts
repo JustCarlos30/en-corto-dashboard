@@ -77,6 +77,14 @@ describe("takeLoginOutcome", () => {
     expect(replaceState).toHaveBeenCalledWith(null, "", "/app/");
   });
 
+  it("no-vinculada manda a entrar con número y código", () => {
+    expect(
+      takeLoginOutcome(at("#login=no-vinculada"), {
+        replaceState: vi.fn(),
+      }),
+    ).toMatch(/Entra con tu número y tu código/);
+  });
+
   it("revisa-whatsapp con código muestra el código", () => {
     expect(
       takeLoginOutcome(at("#login=revisa-whatsapp&codigo=0427"), {

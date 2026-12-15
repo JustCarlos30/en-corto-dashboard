@@ -17,7 +17,7 @@ async function pickPatient(
 }
 
 describe("Nuevo: cobrar", () => {
-  it("propone el cobro, lleva a Planes y recién al aprobar se crea", async () => {
+  it("propone el cobro, lleva a Por aprobar y recién al aprobar se crea", async () => {
     const { user, seen } = await mountApp({ path: "/nuevo" });
     await pickPatient(user, "Ana", /Ana López/);
     // El importe llega con el precio de la consulta del perfil.
@@ -26,9 +26,9 @@ describe("Nuevo: cobrar", () => {
     ).toBe("550");
     await user.click(screen.getByRole("button", { name: "Preparar plan" }));
 
-    // Va a Planes con el plan pendiente: nada se cobró todavía.
+    // Va a Por aprobar con el plan pendiente: nada se cobró todavía.
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Planes" }),
+      await screen.findByRole("heading", { level: 1, name: "Por aprobar" }),
     ).toBeTruthy();
     expect(await screen.findByText(/Plan listo/)).toBeTruthy();
     expect(await screen.findByText(/\$550\.00 a Ana López/)).toBeTruthy();
@@ -187,7 +187,7 @@ describe("Nuevo: recordatorio y asistencia", () => {
     ).toBeTruthy();
   });
 
-  it("recordatorio desde Hoy: lleva a Planes con el paso", async () => {
+  it("recordatorio desde Hoy: lleva a Por aprobar con el paso", async () => {
     const { user } = await mountApp({ path: "/" });
     await user.click(
       await screen.findByRole("link", { name: "Recordar el pago a Luis Peña" }),
@@ -238,7 +238,7 @@ describe("Nuevo: reagendar", () => {
     await user.selectOptions(select, option?.value ?? "");
   }
 
-  it("prepara un paso Mover y lo deja en Planes para aprobar", async () => {
+  it("prepara un paso Mover y lo deja en Por aprobar", async () => {
     const { user, seen } = await mountApp({ path: "/nuevo?tipo=reagendar" });
     expect(
       await screen.findByText(/Cambia solo la fecha y la hora/),
@@ -246,7 +246,7 @@ describe("Nuevo: reagendar", () => {
     await pickCita(user, "Luis Peña");
     await user.click(screen.getByRole("button", { name: "Preparar plan" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Planes" }),
+      await screen.findByRole("heading", { level: 1, name: "Por aprobar" }),
     ).toBeTruthy();
     expect(await screen.findByText(/Mover la cita de Luis Peña/)).toBeTruthy();
     expect(
@@ -368,7 +368,7 @@ describe("Nuevo: mensaje a un paciente", () => {
     );
     await user.click(screen.getByRole("button", { name: "Preparar plan" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Planes" }),
+      await screen.findByRole("heading", { level: 1, name: "Por aprobar" }),
     ).toBeTruthy();
     expect(steps).toEqual(["Mensaje 5555010007 | ¿Te queda bien a las 5?"]);
     expect(await screen.findByText(/Mensaje a Luis Peña/)).toBeTruthy();
