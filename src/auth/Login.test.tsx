@@ -86,7 +86,12 @@ const reply = (status: number, headers: Record<string, string> = {}) =>
 
 describe("pantalla de entrar", () => {
   it("tiene una sola acción: Entrar con Google (sin teléfono ni código)", async () => {
-    renderApp(setup().runtime);
+    renderApp(
+      setup({
+        override: (req) =>
+          req.url.endsWith("/auth/methods") ? reply(404) : undefined,
+      }).runtime,
+    );
     expect(
       await screen.findByRole("button", { name: "Entrar con Google" }),
     ).toBeTruthy();

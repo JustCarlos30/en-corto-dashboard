@@ -183,6 +183,57 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /auth/methods:
+    get:
+      operationId: authMethods
+      tags: [auth]
+      summary: Qué formas de entrar ofrece este servidor.
+      description: |
+        Sin sesión. `password` es true solo si el servidor tiene activado
+        «Entrar con correo» (usuarios de prueba). Un servidor viejo responde 404.
+      security: []
+      responses:
+        "200":
+          description: Formas de entrar disponibles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [google, password]
+                properties:
+                  google: { type: boolean }
+                  password: { type: boolean }
+  /auth/password:
+    post:
+      operationId: passwordLogin
+      tags: [auth]
+      summary: Entrar con correo y contraseña (usuarios de prueba).
+      description: |
+        Devuelve el mismo par de tokens que `POST /auth/google/exchange`
+        (`scope` operator o signup). 401 `invalid_credentials`, 429 `limite`,
+        404 `password_login_disabled` si el servidor no lo ofrece.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+                deviceLabel: { type: string, maxLength: 60 }
+      responses:
+        "200":
+          description: Sesión abierta.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /auth/refresh:
     post:
       operationId: refreshSession
@@ -1360,6 +1411,9 @@ components:
                 - unsupported_media_type
                 - unprocessable
                 - rate_limited
+                - invalid_credentials
+                - limite
+                - password_login_disabled
                 - not_implemented
                 - unavailable
             message: { type: string }

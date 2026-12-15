@@ -20,6 +20,7 @@ import {
   type LoginReturn,
   takeLoginReturn,
 } from "./google";
+import { PASSWORD_OTHER, passwordFailureMessage } from "./password";
 
 export type AuthState =
   | { status: "booting" }
@@ -32,6 +33,11 @@ interface AuthApi {
   state: AuthState;
   /** Canjea el código de Entrar con Google (una sola vez por código). */
   signInWithGoogleCode: (code: string) => Promise<void>;
+  /** Entrar con correo y contraseña; devuelve el mensaje de error o null si entró. */
+  signInWithPassword: (
+    email: string,
+    password: string,
+  ) => Promise<string | null>;
   /** Después de confirmar el alta: rota el par (scope operator) y carga /me. */
   finishSignup: () => Promise<void>;
   setMe: (me: Me) => void;
@@ -198,6 +204,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch (cause) {
           setState({ status: "offline", message: errorMessage(cause) });
         }
+      },
+      async signInWithPassword(email, password) {
+        let pair: TokenPair;
+        try {
+          const { data, response } = await api.POST("/auth/password", {
+            body: { email, password, deviceLabel: deviceLabel() },
+          });
+          if (!data || !response.ok)
+            return passwordFailureMessage(response.status);
+          pair = data;
+        } catch {
+          return PASSWORD_OTHER;
+        }
+        // Misma ruta que Google: guardar el par y entrar según el scope.
+        tokens.set(pair);
+        setState({ status: "booting" });
+        try {
+          await enterWithTokens(pair.scope);
+        } catch (cause) {
+          setState({ status: "offline", message: errorMessage(cause) });
+        }
+        return null;
       },
       async finishSignup() {
         const ok = await auth.refresh();
