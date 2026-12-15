@@ -17,7 +17,7 @@ import {
 // Portal público de Banxico para descargar el CEP (comprobante electrónico de
 // pago). El contrato v1 aún no entrega la clave de rastreo, así que el enlace
 // abre el portal y la operadora la toma de su app bancaria.
-export const CEP_URL = "https://www.banxico.org.mx/cep/";
+const CEP_URL = "https://www.banxico.org.mx/cep/";
 
 export function Pagos() {
   const api = useApi();

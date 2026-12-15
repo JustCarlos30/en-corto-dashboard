@@ -1,4 +1,4 @@
-// Mismas reglas que el importador del panel (/panel): una línea por paciente,
+// Reglas del backend para altas: una línea por paciente,
 // nombre y teléfono en cualquier orden, hasta 200 por lote, nombre de 80.
 export const IMPORT_MAX = 200;
 export const ALIAS_MAX = 80;

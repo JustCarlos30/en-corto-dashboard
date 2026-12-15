@@ -69,8 +69,8 @@ export function Ajustes() {
           <h2 id="s-salir">Sesión</h2>
           <p className="muted small">
             {state.status === "operator" && state.mode === "cookie"
-              ? "Entraste con la sesión del panel."
-              : "Entraste con tu número y un código por WhatsApp."}
+              ? "Entraste con tu sesión en este navegador."
+              : "Entraste con tu número y un código."}
           </p>
           <button className="btn" type="button" onClick={() => void leave()}>
             Cerrar sesión

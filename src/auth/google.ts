@@ -1,9 +1,9 @@
-// Entrar con Google (ADR 0020 del backend), el mismo flujo que el panel viejo:
+// Entrar con Google (ADR 0020 del backend), solo para cuentas ya vinculadas:
 // POST /login/start (mismo origen) → { url } de Google → navegar. Con
-// `return: "app"` el callback vuelve a /app/ (o /app/#login=…) en vez de /panel.
+// `return: "app"` el callback vuelve a /app/ (o /app/#login=…).
 
 /** Lo que el servidor manda al volver de Google (#login=…); nunca un secreto. */
-export const LOGIN_OUTCOMES: Record<string, string> = {
+const LOGIN_OUTCOMES: Record<string, string> = {
   "revisa-whatsapp":
     "Esa cuenta de Google todavía no está vinculada. Si te escribimos por WhatsApp para confirmarla, responde ahí; si no, entra con tu número y tu código.",
   "sin-vincular":

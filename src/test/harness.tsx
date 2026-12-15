@@ -15,9 +15,9 @@ import { RuntimeContext } from "../app/context";
 import type { Runtime } from "../app/runtime";
 import { AuthProvider } from "../auth/AuthProvider";
 
-export const TEST_BASE = "https://api.test/v1";
+const TEST_BASE = "https://api.test/v1";
 
-export interface SeenRequest {
+interface SeenRequest {
   method: string;
   path: string;
   query: URLSearchParams;

@@ -88,7 +88,7 @@ export function isUnavailable(error: unknown): error is ApiError {
   );
 }
 
-export const UNAVAILABLE_TEXT =
+const UNAVAILABLE_TEXT =
   "No disponible por ahora. No es algo que hiciste: suele resolverse en un minuto.";
 
 export function errorMessage(error: unknown): string {

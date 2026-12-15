@@ -156,7 +156,7 @@ export function clearPending(): void {
 
 // --- Mensajes ---
 
-export type FlowTone = "ok" | "info" | "error";
+type FlowTone = "ok" | "info" | "error";
 export interface FlowMessage {
   tone: FlowTone;
   text: string;

@@ -33,7 +33,7 @@ const EMPTY: Form = {
 
 type Errors = Partial<Record<keyof Form, string>>;
 
-export function validateSignup(form: Form): Errors {
+function validateSignup(form: Form): Errors {
   const errors: Errors = {};
   if (form.name.trim().length < 2) errors.name = "Escribe tu nombre.";
   if (form.clinic.trim().length < 2)

@@ -15,7 +15,7 @@ import type {
 
 export const DEMO_PHONE = "5512345678";
 export const DEMO_CODE = "123456";
-export const PRICE = 55_000;
+const PRICE = 55_000;
 
 const at = (day: string, hhmm: string) => `${day}T${hhmm}:00-06:00`;
 
@@ -265,49 +265,49 @@ export function seed(now: Date = new Date()): SeedState {
     {
       id: "msg_1",
       role: "operadora",
-      channel: "whatsapp",
+      channel: "app",
       text: "Cobra a mis pacientes de hoy",
       at: at(today, "09:00"),
     },
     {
       id: "msg_2",
       role: "asistente",
-      channel: "whatsapp",
+      channel: "app",
       text: "Hoy tienes 12 citas: 12 cobros CoDi de $550. ¿Los mando?",
       at: at(today, "09:00"),
     },
     {
       id: "msg_3",
       role: "operadora",
-      channel: "whatsapp",
+      channel: "app",
       text: "Sí",
       at: at(today, "09:01"),
     },
     {
       id: "msg_4",
       role: "asistente",
-      channel: "whatsapp",
+      channel: "app",
       text: "¡Ya cayó! Ana López pagó $550 y su cita quedó apartada.",
       at: at(today, "09:20"),
     },
     {
       id: "msg_5",
       role: "operadora",
-      channel: "whatsapp",
+      channel: "app",
       text: "Luis dice que ya pagó",
       at: at(today, "13:40"),
     },
     {
       id: "msg_6",
       role: "asistente",
-      channel: "whatsapp",
+      channel: "app",
       text: "Lo revisé con el banco: el pago de Luis todavía no llega. Sigue pendiente. Una captura no cuenta.",
       at: at(today, "13:40"),
     },
     {
       id: "msg_7",
       role: "asistente",
-      channel: "whatsapp",
+      channel: "app",
       text: "Falta Luis. ¿Le recuerdo? Te dejé el plan para aprobar.",
       planId: "plan_1",
       at: new Date(now.getTime() - 4 * 60_000).toISOString(),

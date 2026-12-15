@@ -4,7 +4,7 @@ import type { Plan } from "../api/types";
 
 export type Selection = ReadonlySet<number>;
 
-export function selectablePlanSteps(plan: Plan): number[] {
+function selectablePlanSteps(plan: Plan): number[] {
   return plan.steps.filter((s) => s.state === "pending").map((s) => s.n);
 }
 
