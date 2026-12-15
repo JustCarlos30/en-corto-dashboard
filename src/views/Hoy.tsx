@@ -3,11 +3,11 @@ import { Link } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
+import { ListSkeleton } from "../components/Skeleton";
 import {
   Empty,
   ErrorState,
   isUnpaid,
-  Loading,
   PageHeader,
   StatusBadge,
 } from "../components/ui";
@@ -201,7 +201,7 @@ export function Hoy() {
       )}
 
       {agenda.loading ? (
-        <Loading label="Cargando la agenda" />
+        <ListSkeleton label="Cargando la agenda" rows={4} />
       ) : agenda.error && !agenda.data ? (
         <ErrorState error={agenda.error} onRetry={agenda.reload} />
       ) : agenda.data && agenda.data.items.length === 0 ? (

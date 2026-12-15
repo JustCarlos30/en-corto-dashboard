@@ -11,7 +11,8 @@ import { useResource } from "../app/useResource";
 import { useMe } from "../auth/AuthProvider";
 import { Icon } from "../components/Icon";
 import { BankLine, PHASE_TEXT, useBankRetry } from "../components/SetupCards";
-import { ErrorState, Loading } from "../components/ui";
+import { Skeleton, SkeletonRegion } from "../components/Skeleton";
+import { ErrorState } from "../components/ui";
 import { LISTO_PATH, markWelcomed, WELCOME_PATH } from "../lib/onboarding";
 import { firstName } from "../lib/signup";
 
@@ -84,7 +85,11 @@ export function Herramientas() {
               </p>
             </div>
             <div className="tool-action" aria-live="polite">
-              {loading ? null : connected ? (
+              {loading ? (
+                <SkeletonRegion label="Revisando tu calendario">
+                  <Skeleton shape="pill" w="6rem" h="2.75rem" />
+                </SkeletonRegion>
+              ) : connected ? (
                 <span className="badge ok-soft tool-chip">Conectado</span>
               ) : google && google.state !== "closing" ? (
                 <button
@@ -110,7 +115,6 @@ export function Herramientas() {
             </div>
           </li>
         </ul>
-        {loading && <Loading />}
         {Boolean(list.error) && !list.data && (
           <ErrorState error={list.error} onRetry={list.reload} />
         )}

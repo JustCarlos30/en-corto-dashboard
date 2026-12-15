@@ -8,7 +8,8 @@ import type { Charge } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { AgentAvatar } from "../components/AgentAvatar";
-import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
+import { FeedSkeleton } from "../components/Skeleton";
+import { Empty, ErrorState, PageHeader } from "../components/ui";
 import { useAlerts } from "../events/AlertsProvider";
 import { useLive } from "../events/EventsProvider";
 import { AGENTS } from "../lib/agents";
@@ -118,7 +119,7 @@ export function Feed() {
         ))}
       </div>
       {data.loading ? (
-        <Loading label="Cargando el Feed" />
+        <FeedSkeleton label="Cargando el Feed" />
       ) : data.error && !data.data ? (
         <ErrorState error={data.error} onRetry={data.reload} />
       ) : shown.length === 0 ? (

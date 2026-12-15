@@ -7,13 +7,8 @@ import { useResource } from "../app/useResource";
 import { useAuth, useMe } from "../auth/AuthProvider";
 import { DepositPicker } from "../components/DepositPicker";
 import { BankCard, CalendarCard } from "../components/SetupCards";
-import {
-  ConfirmAction,
-  Empty,
-  ErrorState,
-  Loading,
-  PageHeader,
-} from "../components/ui";
+import { RowsSkeleton } from "../components/Skeleton";
+import { ConfirmAction, Empty, ErrorState, PageHeader } from "../components/ui";
 import {
   choiceFromProfile,
   type DepositChoice,
@@ -292,7 +287,7 @@ function Notifications() {
         dispositivos.
       </p>
       {prefs.loading ? (
-        <Loading />
+        <RowsSkeleton label="Cargando tus avisos" rows={3} action={false} />
       ) : prefs.error && !prefs.data ? (
         <ErrorState error={prefs.error} onRetry={prefs.reload} />
       ) : (
@@ -353,7 +348,7 @@ function Sessions() {
     <section className="card" aria-labelledby="s-sesiones">
       <h2 id="s-sesiones">Sesiones abiertas</h2>
       {list.loading ? (
-        <Loading />
+        <RowsSkeleton label="Cargando sesiones" rows={2} />
       ) : list.error && !list.data ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : list.data?.items.length === 0 ? (
@@ -428,7 +423,7 @@ function Memory() {
     <section className="card" aria-labelledby="s-memoria">
       <h2 id="s-memoria">Lo que recuerda tu equipo</h2>
       {list.loading ? (
-        <Loading />
+        <RowsSkeleton label="Cargando lo que recuerda tu equipo" rows={2} />
       ) : list.error && !list.data ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : !list.data?.available ? (

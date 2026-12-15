@@ -44,6 +44,7 @@ pnpm install --frozen-lockfile        # dentro del checkout del repo padre: aña
 pnpm setup:tools                      # gitleaks en .tools/bin; sin él el hook pre-commit falla
 pnpm dev                              # http://localhost:5173/app/ (simulador si no hay VITE_API_URL)
 VITE_API_MOCK=1 pnpm dev              # simulador aunque haya VITE_API_URL
+VITE_API_MOCK_DELAY_MS=1500 pnpm dev  # simulador lento, para ver los esqueletos de carga
 pnpm check                            # lint + typecheck + pruebas + build (lo que corren pr.yml y release.yml)
 pnpm lint | pnpm typecheck | pnpm test | pnpm build
 pnpm api:types                        # regenera src/api/schema.d.ts

@@ -3,7 +3,8 @@ import { Layout } from "./app/Layout";
 import { ToastProvider } from "./app/toasts";
 import { useAuth } from "./auth/AuthProvider";
 import { Login } from "./auth/Login";
-import { ErrorState, Loading } from "./components/ui";
+import { BootLoader } from "./components/Skeleton";
+import { ErrorState } from "./components/ui";
 import { AlertsProvider } from "./events/AlertsProvider";
 import { EventsProvider } from "./events/EventsProvider";
 import { YaCayo } from "./events/YaCayo";
@@ -38,7 +39,7 @@ export function App() {
   if (state.status === "booting") {
     return (
       <main className="auth">
-        <Loading label="Abriendo En Corto" />
+        <BootLoader />
       </main>
     );
   }

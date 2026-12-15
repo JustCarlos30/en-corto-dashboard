@@ -2,15 +2,6 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { errorMessage, isUnavailable } from "../api/client";
 import type { PaymentStatus } from "../api/types";
 
-export function Loading({ label = "Cargando" }: { label?: string }) {
-  return (
-    <div className="state" role="status" aria-live="polite">
-      <span className="spinner" aria-hidden="true" />
-      <span>{label}…</span>
-    </div>
-  );
-}
-
 export function ErrorState({
   error,
   onRetry,
@@ -189,8 +180,10 @@ export function ConfirmAction({
         className="btn danger small"
         type="button"
         disabled={busy}
+        aria-busy={busy}
         onClick={confirm}
       >
+        {busy && <span className="spinner" aria-hidden="true" />}
         {busy ? busyLabel : confirmLabel}
       </button>
       <button

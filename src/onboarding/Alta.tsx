@@ -15,7 +15,7 @@ import { usePageTitle } from "../app/usePageTitle";
 import { useAuth } from "../auth/AuthProvider";
 import { DepositPicker } from "../components/DepositPicker";
 import { BrandMark, Icon } from "../components/Icon";
-import { Loading } from "../components/ui";
+import { FormSkeleton } from "../components/Skeleton";
 import { formatMoney, parsePesos } from "../lib/format";
 import { markOnboarding } from "../lib/onboarding";
 import {
@@ -257,7 +257,7 @@ export function Alta() {
       )}
       <main className="alta" id="contenido">
         {step === "loading" ? (
-          <Loading label="Cargando tu alta" />
+          <FormSkeleton label="Cargando tu alta" fields={1} card={false} />
         ) : step === "review" ? (
           <div className="alta-step" key="review">
             <h1 ref={titleRef} tabIndex={-1} id="alta-title">

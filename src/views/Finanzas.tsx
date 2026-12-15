@@ -7,7 +7,8 @@ import { unwrap } from "../api/client";
 import type { Charge } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
-import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
+import { MoneySkeleton } from "../components/Skeleton";
+import { Empty, ErrorState, PageHeader } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
 import {
   dailyConfirmed,
@@ -132,7 +133,7 @@ export function Finanzas() {
       </div>
 
       {data.loading ? (
-        <Loading label="Cargando tus finanzas" />
+        <MoneySkeleton label="Cargando tus finanzas" />
       ) : data.error && !data.data ? (
         <ErrorState error={data.error} onRetry={data.reload} />
       ) : empty ? (

@@ -11,7 +11,8 @@ import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { useMe } from "../auth/AuthProvider";
 import { ChargePicker, PatientPicker } from "../components/pickers";
-import { ErrorState, Loading, PageHeader } from "../components/ui";
+import { FormSkeleton, PicksSkeleton } from "../components/Skeleton";
+import { ErrorState, PageHeader } from "../components/ui";
 import { useEvents } from "../events/EventsProvider";
 import { depositFor } from "../lib/deposit";
 import {
@@ -345,7 +346,7 @@ function ChargeForm({
     void propose(steps);
   }
 
-  if (loading) return <Loading label="Cargando paciente" />;
+  if (loading) return <FormSkeleton label="Cargando paciente" />;
 
   return (
     <form
@@ -529,7 +530,7 @@ function RemindForm({ params }: { params: URLSearchParams }) {
         sirve para citas que todavía no se pagan.
       </p>
       {charges.loading ? (
-        <Loading label="Cargando citas" />
+        <PicksSkeleton label="Cargando citas" />
       ) : charges.error && !charges.data ? (
         <ErrorState error={charges.error} onRetry={charges.reload} />
       ) : (
@@ -615,7 +616,7 @@ function AttendanceForm({ params }: { params: URLSearchParams }) {
         Anota si el paciente llegó. Esto no cobra ni le escribe al paciente.
       </p>
       {charges.loading ? (
-        <Loading label="Cargando citas" />
+        <PicksSkeleton label="Cargando citas" />
       ) : charges.error && !charges.data ? (
         <ErrorState error={charges.error} onRetry={charges.reload} />
       ) : (
@@ -707,7 +708,7 @@ function RescheduleForm({ params }: { params: URLSearchParams }) {
         se le avisa por WhatsApp; si no, tendrás que avisarle tú.
       </p>
       {charges.loading ? (
-        <Loading label="Cargando citas" />
+        <PicksSkeleton label="Cargando citas" />
       ) : charges.error && !charges.data ? (
         <ErrorState error={charges.error} onRetry={charges.reload} />
       ) : (
@@ -787,7 +788,7 @@ function MessageForm({ params }: { params: URLSearchParams }) {
     void propose([messageStep(patient.phone, clean)]);
   }
 
-  if (loading) return <Loading label="Cargando paciente" />;
+  if (loading) return <FormSkeleton label="Cargando paciente" />;
 
   return (
     <form

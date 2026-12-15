@@ -22,7 +22,13 @@ import { AgentTag } from "../components/AgentAvatar";
 import { FirstStepsCard } from "../components/FirstSteps";
 import { Icon } from "../components/Icon";
 import { Working } from "../components/Process";
-import { ErrorState, Loading } from "../components/ui";
+import {
+  CardsSkeleton,
+  ChatSkeleton,
+  Skeleton,
+  SkeletonRegion,
+} from "../components/Skeleton";
+import { ErrorState } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
 import { agentForChatMessage, agentsForPlan } from "../lib/agents";
 import { daySummary } from "../lib/day";
@@ -81,7 +87,12 @@ function InlinePlan({ planId, initial }: { planId: string; initial?: Plan }) {
         Ver lo que propone tu equipo
       </Link>
     );
-  if (!data) return <Working agent="encorto" text="Cargando lo que propone…" />;
+  if (!data)
+    return (
+      <div className="bubble-plan">
+        <CardsSkeleton label="Cargando lo que propone" count={1} lines={2} />
+      </div>
+    );
   return (
     <div className="bubble-plan">
       <PlanCard
@@ -165,8 +176,22 @@ function TodayPanel() {
   return (
     <aside className="today" aria-labelledby="t-today">
       <h2 id="t-today">Hoy en corto</h2>
-      {!summary ? (
-        <p className="muted small">Cargando tu día…</p>
+      {!summary && agenda.error ? (
+        <p className="muted small">
+          No pude leer tu día.{" "}
+          <button
+            className="btn ghost small"
+            type="button"
+            onClick={agenda.reload}
+          >
+            Reintentar
+          </button>
+        </p>
+      ) : !summary ? (
+        <SkeletonRegion label="Cargando tu día">
+          <Skeleton w="70%" h="1.9rem" />
+          <Skeleton w="85%" h="0.85rem" className="sk-gap" />
+        </SkeletonRegion>
       ) : summary.total === 0 ? (
         <p className="today-big">Sin cobros todavía</p>
       ) : (
@@ -392,7 +417,7 @@ export function Chat() {
               </div>
             )}
           {history.loading ? (
-            <Loading label="Cargando conversación" />
+            <ChatSkeleton label="Cargando conversación" />
           ) : history.error && !history.data ? (
             <ErrorState error={history.error} onRetry={history.reload} />
           ) : (

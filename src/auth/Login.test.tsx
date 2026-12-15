@@ -135,6 +135,56 @@ describe("pantalla de entrar", () => {
   });
 });
 
+describe("botón ocupado", () => {
+  it("el mismo botón muestra «Abriendo Google…», sin una caja aparte", async () => {
+    renderApp(
+      setup({
+        override: (req) =>
+          req.url.endsWith("/auth/methods") ? reply(404) : undefined,
+      }).runtime,
+    );
+    // POST /login/start que no contesta: el navegador «va» a Google.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    const button = await screen.findByRole("button", {
+      name: "Entrar con Google",
+    });
+    fireEvent.click(button);
+    const busy = await screen.findByRole("button", {
+      name: "Abriendo Google…",
+    });
+    expect(busy).toBe(button);
+    expect(busy.getAttribute("aria-busy")).toBe("true");
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByText(/Te llevamos a Google/)).toBe(null);
+    expect(screen.getByRole("status").textContent).toBe("Abriendo Google…");
+    // Un segundo clic no vuelve a pedir.
+    fireEvent.click(busy);
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+
+  it("si falla, el aviso queda junto al botón y se puede reintentar", async () => {
+    renderApp(setup().runtime);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline");
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Entrar con Google" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /No pudimos conectar con Google/,
+    );
+    const again = screen.getByRole("button", { name: "Entrar con Google" });
+    expect(again.getAttribute("aria-busy")).toBe("false");
+  });
+});
+
 describe("al volver de Google", () => {
   it.each([
     ["no-vinculada", /no tiene acceso a En Corto/],
