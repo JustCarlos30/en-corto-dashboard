@@ -182,10 +182,36 @@ export interface paths {
         /**
          * Cambia datos del perfil.
          * @description Cambiar `clabe` o `holder` vuelve a registrar la cuenta en pey
-         *     (`bank.status: por-registrar`) y se avisa por WhatsApp a la operadora.
+         *     (`bank.status: por-registrar`). Cada cambio de estado que haga el
+         *     worker llega como evento `bank.updated` (y la app recarga `GET /me`).
          *     El teléfono no se cambia aquí: es la cuenta.
          */
         patch: operations["updateMe"];
+        trace?: never;
+    };
+    "/me/bank/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vuelve a registrar una CLABE rechazada.
+         * @description Solo cambia el estado; el registro con pey lo hace el worker. Con
+         *     `bank.canRetry: true` (estado `rechazada`) la pone en fila; si pey ya
+         *     tenía la cuenta, se vuelve a consultar su estado en vez de registrarla
+         *     otra vez. En fila o en curso (`por-registrar`, `registrando`,
+         *     `pendiente`) responde 202 sin cambiar nada. Si la CLABE está mal, se
+         *     corrige con `PATCH /me`, que ya la vuelve a registrar. Sin cuerpo.
+         */
+        post: operations["retryBankRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/charges": {
@@ -261,10 +287,50 @@ export interface paths {
          *     Cada paso es una línea con el mismo formato que los `steps` del
          *     asistente y pasa por el mismo `parseOperation` y la misma lista
          *     permitida; los pasos inválidos se rechazan con 422 (no se descartan en
-         *     silencio). Reemplaza al plan pendiente anterior, igual que en WhatsApp.
+         *     silencio). Reemplaza al plan pendiente anterior de la operadora, igual que
+         *     en WhatsApp (no a los «Mover cita» de pacientes).
          *     Queda pendiente hasta POST /plans/{id}/approve. Solo escribe el plan:
          *     cada cobro queda como paso `chargeNew` y el borrador se crea al
          *     ejecutar el paso aprobado (el api no escribe cobros).
+         *
+         *     Pasos de formulario (además de `Cobrar`, `Paciente`, `Recuerda`,
+         *     `Evento`):
+         *     - `Recordar <chargeId> | <fecha ISO con zona>` y
+         *       `Asistencia <chargeId> | asistio|falto|cancelada`.
+         *     - `Mover <chargeId> | <fecha ISO con zona>` (paso `move`): la operadora
+         *       reagenda la cita por su cuenta (no hace falta que el paciente lo pida).
+         *       Solo una cita suya, con fecha nueva futura, sin asistencia registrada
+         *       y con el cobro en `offered`, `pending`, `expired`, `rejected` o
+         *       `verified` (DECISIONS.md D17). Si no, 422 con uno de: «Paso N: la
+         *       nueva fecha de la cita ya pasó.», «Paso N: esa cita no existe o no es
+         *       tuya.», «Paso N: esa cita está cancelada.», «Paso N: esa cita ya se
+         *       cerró (se registró si asistió o faltó); no se puede mover.», «Paso N:
+         *       esa cita todavía es un borrador sin aprobar; no se puede mover.»,
+         *       «Paso N: el cobro CoDi de esa cita se está enviando a pey en este
+         *       momento; espera unos minutos para moverla.», «Paso N: no se sabe si el
+         *       cobro CoDi de esa cita llegó a pey; revísalo antes de moverla para no
+         *       cobrar dos veces.», «Paso N: esa cita ya está en esa fecha y hora.» o
+         *       «Paso N: esa cita ya se mueve en este plan.». Al aprobar se revisa
+         *       todo de nuevo (si ya no se cumple, el paso queda `failed` con «⚠️ No
+         *       moví la cita: …»); se cambia solo la fecha (el cobro CoDi no se crea,
+         *       cancela ni repite; una cita pagada sigue pagada y su recordatorio usa
+         *       la fecha nueva), se agenda en el calendario conectado y se le avisa al
+         *       paciente solo si está dentro de la ventana de 24 h de WhatsApp. Si no
+         *       se le pudo avisar, el paso queda `done` y su `result` lo dice con una
+         *       línea «⚠️ No le avisé a *Alias*: …».
+         *     - `Mensaje <teléfono de 10 dígitos> | <texto>` (paso `message`): texto
+         *       libre a un paciente del consultorio, de 1 a 250 caracteres, hasta 3
+         *       por plan y uno por paciente. Solo con consentimiento, sin BAJA y con
+         *       la ventana de 24 h de WhatsApp abierta (el paciente escribió en las
+         *       últimas 24 h); nunca sale como plantilla. Si no se cumple, 422 con el
+         *       motivo (p. ej. «Paso N: la ventana de 24 h de WhatsApp con *Ana* está
+         *       cerrada: …»). Si el consultorio no tiene activados los mensajes a
+         *       pacientes, 422 con «Paso N: los mensajes a pacientes no están
+         *       activados en este consultorio.». Al ejecutar se revisa todo de nuevo:
+         *       si ya no se puede, el paso queda `failed` con el motivo y no se envía.
+         *
+         *     `chargeId` es el `id` de `Charge` tal cual (GET /charges, /agenda):
+         *     16 caracteres hexadecimales en minúsculas.
          */
         post: operations["createPlan"];
         delete?: never;
@@ -303,7 +369,11 @@ export interface paths {
          * Aprueba el plan (todo o algunos pasos). Es el «Sí» de la operadora.
          * @description Mismo caso de uso que `Sí` / `Aprobar 1,3` en WhatsApp: reclama los pasos
          *     de forma atómica y los ejecuta. Un paso ya reclamado no se repite.
-         *     Solo vale para el plan pendiente vigente; otro id → 409.
+         *     Vale para cualquier plan `pending` (vigente y sin reemplazar); uno
+         *     vencido, decidido o reemplazado → 409. Puede haber varios pendientes a
+         *     la vez: el último de la operadora (asistente o app) y cada «Mover cita»
+         *     que pidió un paciente (`source: patient`, uno por cobro). Un plan nuevo
+         *     solo reemplaza a los de su mismo carril.
          */
         post: operations["approvePlan"];
         delete?: never;
@@ -487,12 +557,50 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Empieza la autorización; la app abre `url` en el navegador.
-         * @description Hoy solo con la cookie del panel: la respuesta pone la cookie de vínculo
-         *     que exige `/oauth/callback`. Con bearer (app móvil) responde 501 hasta
-         *     que exista el regreso sin cookie (DECISIONS.md, D8).
+         * Empieza la autorización; el cliente abre `url` en el navegador.
+         * @description **Con la cookie del panel** (sin cambios): sin cuerpo; la respuesta pone
+         *     la cookie de vínculo que exige `/oauth/callback` y trae solo `url`.
+         *
+         *     **Con bearer** (app móvil y dashboard, DECISIONS.md D8): cuerpo
+         *     `{ "return": "web" | "app" | "app-link" }` (obligatorio; solo esa llave).
+         *     La respuesta trae `url`, `binding` y `expiresAt`. El cliente guarda
+         *     `binding` (en memoria o `sessionStorage`; nunca en la URL ni en logs),
+         *     abre `url` y espera la vuelta fija de `return`:
+         *
+         *     - `web` → `https://<origen>/app/#conexion=<resultado>&proveedor=<p>[&state=…&ticket=…]`
+         *     - `app` → `encorto://conexion?conexion=<resultado>&proveedor=<p>[&state=…&ticket=…]`
+         *     - `app-link` → `https://<origen>/app/conexion#conexion=<resultado>&proveedor=<p>[&state=…&ticket=…]`
+         *
+         *     `resultado`: `autorizado` (trae `state` y `ticket`: llamar a
+         *     `/connections/{provider}/complete`), `cancelado` (la operadora no
+         *     autorizó) o `vencido` (pasaron los 10 min o ya se usó). La solicitud
+         *     queda ligada a la operadora y a la sesión de la app que la pidió.
          */
         post: operations["connectProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connections/{provider}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Termina la conexión con bearer después de la vuelta `autorizado`.
+         * @description Solo con bearer y desde la misma sesión que llamó a `connect`
+         *     (DECISIONS.md, D8). `state` y `ticket` vienen en la vuelta; `binding`,
+         *     de la respuesta de `connect`. El servidor canjea el código con Google
+         *     (PKCE) y guarda el token cifrado; el cliente nunca ve tokens. Un solo
+         *     uso: 5 min desde que Google regresó.
+         */
+        post: operations["completeProvider"];
         delete?: never;
         options?: never;
         head?: never;
@@ -686,12 +794,16 @@ export interface components {
                 /** @enum {string} */
                 codiStatus?: "PENDING" | "PROCESSING" | "ACTIVE" | "ERROR";
                 /**
-                 * @description Código corto (p. ej. INVALID_CLABE, CODI_ERROR, INCIERTO, MANUAL); sin datos personales.
+                 * @description Código corto (p. ej. INVALID_CLABE, CODI_ERROR, INCIERTO, MANUAL); sin datos personales. Solo con `rechazada` o `pendiente-manual`.
                  * @example INVALID_CLABE
                  */
                 reason?: string;
                 /** Format: date-time */
                 updatedAt?: string;
+                /** @description Frase para mostrar (por qué se rechazó, qué sigue); sin datos personales. */
+                message?: string;
+                /** @description true solo con `rechazada`; habilita `POST /me/bank/retry`. */
+                canRetry?: boolean;
             };
             /** @enum {string} */
             channel: "en-corto" | "propio";
@@ -752,8 +864,14 @@ export interface components {
         };
         PlanStep: {
             n: number;
-            /** @enum {string} */
-            kind: "charge" | "chargeNew" | "move" | "remind" | "attendance" | "patient" | "remember" | "event";
+            /**
+             * @description `message`: texto de la operadora a un paciente; `summary` lleva el
+             *     nombre del paciente y el texto exacto que se enviará.
+             *     `move`: cambio de horario, pedido por el paciente (planes `patient`)
+             *     o decidido por la operadora (planes `app`/`assistant`).
+             * @enum {string}
+             */
+            kind: "charge" | "chargeNew" | "move" | "remind" | "attendance" | "patient" | "remember" | "event" | "message";
             /** @description Texto que la operadora aprueba; mismo que en WhatsApp. */
             summary: string;
             /** @enum {string} */
@@ -847,29 +965,52 @@ export interface components {
              * @default false
              */
             chargeUpdated: boolean;
+            /**
+             * @description Push de `patient.alert` (avisos del flujo de cita del paciente).
+             * @default true
+             */
+            patientAlert: boolean;
         };
+        /**
+         * @description Qué pasó en el flujo de cita del paciente (antes solo llegaba como texto
+         *     por WhatsApp a la operadora). `payment_sent`: eligió cómo pagar y ya se
+         *     le mandó el cobro CoDi. `payment_failed`: no se pudo generar el QR o pey
+         *     rechazó el cobro (no se cobró nada). `payment_unknown`: no se sabe si el
+         *     cobro llegó a pey (no repetirlo). `patient_message`: escribió algo que
+         *     el bot no atiende; hay que contestarle. `move_requested`: quiere cambiar
+         *     su cita (con `planId` si quedó un plan «Mover cita» por aprobar; sin
+         *     él, hay que escribirle). `move_released`: el cambio venció o se
+         *     rechazó; la cita sigue igual y el paciente ya lo sabe.
+         *     `attendance_confirmed`: confirmó que viene. Los clientes deben ignorar
+         *     valores que no conozcan.
+         * @enum {string}
+         */
+        PatientAlertKind: "payment_sent" | "payment_failed" | "payment_unknown" | "patient_message" | "move_requested" | "move_released" | "attendance_confirmed";
         /**
          * @description `data` de cada push de Expo (el texto no lleva teléfonos ni CLABE).
          *     Cada tipo respeta su preferencia: `payment.verified` →
          *     `paymentVerified` («¡Ya cayó!» · «<alias> pagó $X»), `plan.created` →
          *     `planCreated` («Tienes un plan por aprobar»), `chat.message` →
-         *     `chatMessage` (solo respuestas del asistente).
+         *     `chatMessage` (solo respuestas del asistente), `patient.alert` →
+         *     `patientAlert` (avisos del flujo de cita; el `move_requested` con
+         *     `planId` no manda push porque ya avisa su `plan.created`).
          */
         PushData: {
             /** @enum {string} */
-            type: "payment.verified" | "plan.created" | "chat.message";
-            /** @description Con payment.verified. */
+            type: "payment.verified" | "plan.created" | "chat.message" | "patient.alert";
+            /** @description Con payment.verified y patient.alert. */
             chargeId?: string;
-            /** @description Con plan.created. */
+            /** @description Con plan.created; con patient.alert si hay plan. */
             planId?: string;
             /** @description Con chat.message. */
             messageId?: string;
+            kind?: components["schemas"]["PatientAlertKind"];
         };
         AppEvent: {
             /** @description Cursor (Last-Event-ID). */
             id: string;
             /** @enum {string} */
-            type: "charge.updated" | "payment.verified" | "plan.created" | "plan.updated" | "chat.message";
+            type: "charge.updated" | "payment.verified" | "plan.created" | "plan.updated" | "chat.message" | "bank.updated" | "patient.alert";
             /** Format: date-time */
             at: string;
             data: {
@@ -894,6 +1035,14 @@ export interface components {
                 messageId: string;
                 /** @enum {string} */
                 role: "operadora" | "asistente";
+            } | {
+                /** @enum {string} */
+                status: "por-registrar" | "registrando" | "pendiente" | "activa" | "rechazada" | "pendiente-manual";
+            } | {
+                chargeId: string;
+                kind: components["schemas"]["PatientAlertKind"];
+                /** @description Plan «Mover cita» por aprobar, si lo hay. */
+                planId?: string;
             };
         };
     };
@@ -1279,6 +1428,40 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["SignupRequired"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    retryBankRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description En fila (o ya en curso). `bank` trae el estado nuevo. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["SignupRequired"];
+            /**
+             * @description Activa, en revisión manual (`pendiente-manual`: reintentar podría
+             *     duplicar la cuenta en pey), sin perfil propio, o cambió a la vez.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listCharges: {
@@ -1814,7 +1997,18 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Solo con bearer (obligatorio ahí). Con la cookie no se manda. */
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Llave de la vuelta fija; nunca una URL.
+                     * @enum {string}
+                     */
+                    return: "web" | "app" | "app-link";
+                };
+            };
+        };
         responses: {
             /** @description URL de autorización de un solo uso (10 min). */
             200: {
@@ -1825,9 +2019,17 @@ export interface operations {
                     "application/json": {
                         /** Format: uri */
                         url: string;
+                        /** @description Solo con bearer. Secreto de 43 caracteres que se manda a `complete`. */
+                        binding?: string;
+                        /**
+                         * Format: date-time
+                         * @description Solo con bearer. Vence la solicitud (10 min).
+                         */
+                        expiresAt?: string;
                     };
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             /** @description Ya está conectada. */
@@ -1839,8 +2041,82 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Con bearer (app móvil); conectar desde el panel web. */
+            /** @description Con bearer, solo si el servidor no tiene conexiones configuradas. */
             501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    completeProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["parameters"]["Provider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    state: string;
+                    ticket: string;
+                    binding: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Conectada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        connection: components["schemas"]["Connection"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description Ya estaba conectada, o la sesión es la cookie del panel. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description La autorización venció, ya se usó, o no es de esta sesión u
+             *     operadora. Volver a empezar con `connect`.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description El servidor no tiene conexiones configuradas. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Google no confirmó el canje; volver a empezar. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
