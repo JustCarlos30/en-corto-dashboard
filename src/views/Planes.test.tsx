@@ -81,7 +81,7 @@ describe("aprobar un plan", () => {
     ana.focus();
     await user.keyboard(" ");
     const button = screen.getByRole("button", {
-      name: "Aprobar seleccionados (1)",
+      name: "Aprobar 1 de 2",
     });
     button.focus();
     await user.keyboard("{Enter}");
@@ -97,7 +97,7 @@ describe("aprobar un plan", () => {
     expect(
       (
         screen.getByRole("button", {
-          name: "Aprobar seleccionados (0)",
+          name: "Elige qué aprobar",
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);

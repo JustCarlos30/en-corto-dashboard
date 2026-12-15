@@ -5,6 +5,7 @@ import type { Patient } from "../api/types";
 import { useApi } from "../app/context";
 import { useDebounced } from "../app/useDebounced";
 import { useResource } from "../app/useResource";
+import { Process, ProcessRow } from "../components/Process";
 import {
   Empty,
   ErrorState,
@@ -29,6 +30,13 @@ import {
 
 const PAGE = 50;
 
+/** Lo que quedó registrado al agregar un paciente a mano. */
+interface Registered {
+  name: string;
+  consent: boolean;
+  at: string;
+}
+
 /** El mensaje del chat después de agregar al paciente desde «Cobra tu primera consulta». */
 export function firstChargeText(alias: string): string {
   return `Cóbrale a ${alias.trim()} la consulta de hoy`;
@@ -45,6 +53,8 @@ export function Pacientes() {
     params.get("nuevo") === "1" ? "add" : "none",
   );
   const [notice, setNotice] = useState<string | null>(null);
+  // El último paciente que se registró a mano, para enseñarlo paso por paso.
+  const [registered, setRegistered] = useState<Registered | null>(null);
   const query = useDebounced(q.trim());
   const [extra, setExtra] = useState<{
     items: Patient[];
@@ -89,13 +99,14 @@ export function Pacientes() {
     }
   }
 
-  const saved = (text: string, alias?: string) => {
+  const saved = (text: string, alias?: string, added?: Registered) => {
     if (thenCharge && alias) {
       navigate(`/?texto=${encodeURIComponent(firstChargeText(alias))}`);
       return;
     }
     setPanel("none");
-    setNotice(text);
+    setRegistered(added ?? null);
+    setNotice(added ? null : text);
     list.reload();
   };
 
@@ -123,6 +134,36 @@ export function Pacientes() {
         <p className="notice" role="status">
           {notice}
         </p>
+      )}
+      {registered && (
+        <div className="card registered" role="status">
+          <Process label="Registro del paciente">
+            <ProcessRow
+              agent="quien"
+              text={`Registró a ${registered.name}`}
+              note={formatDateTime(registered.at)}
+              tone="ok"
+            />
+            <ProcessRow
+              text={
+                registered.consent
+                  ? "Aceptó recibir mensajes y cobros"
+                  : "Sin permiso: no se le escribe ni se le cobra"
+              }
+              note={registered.consent ? "Así lo declaraste tú" : null}
+              tone={registered.consent ? "ok" : "off"}
+            />
+            <ProcessRow text="No le escribimos nada" tone="ok" />
+          </Process>
+          {registered.consent && (
+            <Link
+              className="btn"
+              to={`/?texto=${encodeURIComponent(firstChargeText(registered.name))}`}
+            >
+              Cobrarle a {registered.name.split(" ")[0]}
+            </Link>
+          )}
+        </div>
       )}
       {panel === "add" && (
         <AddPatient onSaved={saved} onCancel={() => setPanel("none")} />
@@ -203,7 +244,7 @@ function AddPatient({
   onSaved,
   onCancel,
 }: {
-  onSaved: (text: string, alias?: string) => void;
+  onSaved: (text: string, alias?: string, added?: Registered) => void;
   onCancel: () => void;
 }) {
   const api = useApi();
@@ -233,6 +274,9 @@ function AddPatient({
           ? "Paciente guardado."
           : "Ese teléfono ya estaba en tus pacientes.",
         alias.trim(),
+        result.saved
+          ? { name: alias.trim(), consent, at: new Date().toISOString() }
+          : undefined,
       );
     } catch (cause) {
       setError(errorMessage(cause));

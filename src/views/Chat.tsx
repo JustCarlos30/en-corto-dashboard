@@ -18,8 +18,9 @@ import { useApi } from "../app/context";
 import { useTeam } from "../app/team";
 import { useResource } from "../app/useResource";
 import { useMe } from "../auth/AuthProvider";
-import { AgentAvatar, AgentTag } from "../components/AgentAvatar";
+import { AgentTag } from "../components/AgentAvatar";
 import { Icon } from "../components/Icon";
+import { Working } from "../components/Process";
 import { ErrorState, Loading } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
 import { agentForChatMessage, agentsForPlan } from "../lib/agents";
@@ -69,7 +70,7 @@ function InlinePlan({ planId, initial }: { planId: string; initial?: Plan }) {
         Ver lo que propone tu equipo
       </Link>
     );
-  if (!data) return <p className="muted small">Cargando propuesta…</p>;
+  if (!data) return <Working agent="encorto" text="Cargando lo que propone…" />;
   return (
     <div className="bubble-plan">
       <PlanCard
@@ -370,10 +371,10 @@ export function Chat() {
           )}
           {!history.loading && <Waiting plans={loose} />}
           {waiting && (
-            <p className="typing" role="status">
-              <AgentAvatar agent="encorto" size={20} face="propone" />
-              En Corto está escribiendo…
-            </p>
+            <Working
+              agent="encorto"
+              text="Leyendo tu mensaje y armando la propuesta…"
+            />
           )}
           <div ref={endRef} className="chat-end" />
         </div>
