@@ -53,7 +53,7 @@ function cookieRuntime(mock = false): {
 }
 
 describe("entrar en modo cookie", () => {
-  it("sin cookie del panel explica Vincular Google y ofrece el código", async () => {
+  it("sin cookie del panel pone el código primero y Google solo para quien ya vinculó", async () => {
     const { runtime, credentials } = cookieRuntime();
     render(
       <RuntimeContext.Provider value={runtime}>
@@ -62,7 +62,16 @@ describe("entrar en modo cookie", () => {
         </AuthProvider>
       </RuntimeContext.Provider>,
     );
-    expect(await screen.findByText(/Vincular Google/)).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Entra con tu número" }),
+    ).toBeTruthy();
+    // Nada de mandar a escribir «Vincular Google» a un bot.
+    expect(screen.queryByText(/Vincular Google/)).toBe(null);
+    expect(
+      screen.getByText(
+        /Solo funciona con una cuenta de Google que ya vinculaste/,
+      ),
+    ).toBeTruthy();
     // Ya no manda a /vincular (solo sirve para la primera vinculación).
     expect(screen.queryByRole("link", { name: "Entrar con Google" })).toBe(
       null,
@@ -72,7 +81,9 @@ describe("entrar en modo cookie", () => {
     ).toBeTruthy();
     // El modo bearer sigue disponible.
     expect(screen.getByLabelText("Teléfono (10 dígitos)")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Mandar código" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Mandarme el código" }),
+    ).toBeTruthy();
     // /me se pidió con la cookie del panel.
     expect(credentials).toContain("include");
   });
@@ -118,7 +129,7 @@ describe("Entrar con Google desde /app/", () => {
   });
 
   it.each([
-    ["sin-vincular", "", /Primero escribe «Vincular Google» en WhatsApp/],
+    ["sin-vincular", "", /no está vinculada a ninguna cuenta de En Corto/],
     ["revisa-whatsapp", "&codigo=0427", /código del mensaje es 0427/],
     ["vencido", "", /El intento venció/],
     ["limite", "", /Demasiados intentos/],

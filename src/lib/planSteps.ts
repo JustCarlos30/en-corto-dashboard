@@ -101,6 +101,36 @@ export function attendanceStep(chargeId: string, value: AttendanceValue) {
   return `Asistencia ${chargeId} | ${value}`;
 }
 
+/** `Mover <chargeId> | <ISO con zona>`: la operadora reagenda por su cuenta. */
+export function moveStep(chargeId: string, at: string): string {
+  return `Mover ${chargeId} | ${at}`;
+}
+
+/** Texto de `Mensaje`: de 1 a 250 caracteres (el servidor lo vuelve a revisar). */
+export const MESSAGE_MAX = 250;
+/** Máximo de mensajes por plan (uno por paciente). */
+export const MESSAGES_PER_PLAN = 3;
+
+/** `Mensaje <teléfono de 10 dígitos> | <texto>`. */
+export function messageStep(phone: string, text: string): string {
+  return `Mensaje ${phone} | ${text.trim()}`;
+}
+
+/**
+ * ¿Se puede reagendar? No si está cancelada, ya se cerró (asistió o faltó) o
+ * su cobro es un borrador o está en un estado de envío incierto (D17).
+ */
+export function canMove(charge: {
+  status: string;
+  attendance: string;
+}): boolean {
+  return (
+    charge.attendance === "scheduled" &&
+    charge.status !== "cancelled" &&
+    !["draft", "sending", "unknown"].includes(charge.status)
+  );
+}
+
 export function eventStep(title: string, start: string, end: string): string {
   const clean = title.replace(/[|;]/g, " ").replace(/\s+/g, " ").trim();
   return `Evento ${clean.slice(0, 80)} | ${start} | ${end}`;

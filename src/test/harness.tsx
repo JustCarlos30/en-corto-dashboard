@@ -24,6 +24,8 @@ export interface SeenRequest {
 }
 
 export interface MountOptions {
+  /** Teléfono con el que entra (un número sin cuenta abre el alta). */
+  phone?: string;
   /** Ruta dentro del dashboard, p. ej. «/nuevo?tipo=recordar». */
   path?: string;
   /** false = como el dashboard real (no el simulador del navegador). */
@@ -34,6 +36,8 @@ export interface MountOptions {
    * sesión por su cuenta (el navegador la mandaría solo).
    */
   session?: "bearer" | "cookie";
+  /** Opciones del simulador (p. ej. `calendarOutcome`, `bankMs`). */
+  backendOptions?: Parameters<typeof createMockBackend>[0];
   /** Contesta una petición en lugar del simulador (devuelve undefined = pasa). */
   intercept?: (
     req: Request,
@@ -46,6 +50,7 @@ export async function mountApp(options: MountOptions = {}) {
   const backend: MockBackend = createMockBackend({
     payEveryMs: 0,
     replyDelayMs: 0,
+    ...options.backendOptions,
   });
   active.push(backend);
   const seen: SeenRequest[] = [];
@@ -69,15 +74,16 @@ export async function mountApp(options: MountOptions = {}) {
     return answer ?? backend.fetch(req);
   };
 
+  const phone = options.phone ?? DEMO_PHONE;
   await backend.fetch(`${TEST_BASE}/auth/otp`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ phone: DEMO_PHONE }),
+    body: JSON.stringify({ phone }),
   });
   const login = await backend.fetch(`${TEST_BASE}/auth/otp/verify`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ phone: DEMO_PHONE, code: DEMO_CODE }),
+    body: JSON.stringify({ phone, code: DEMO_CODE }),
   });
   const pair = (await login.json()) as TokenPair;
 

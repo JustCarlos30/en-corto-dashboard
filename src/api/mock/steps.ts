@@ -1,6 +1,6 @@
 // Lectura de los pasos de POST /plans en el simulador. Refleja lo que hace
 // `parseOperation` del backend con los comandos que el dashboard puede armar
-// (Cobrar, Cita, Recordar, Asistencia, Evento, Paciente); cualquier otra cosa
+// (Cobrar, Cita, Recordar, Asistencia, Evento, Paciente, Mover, Mensaje); cualquier otra cosa
 // se rechaza igual que allá: «formato inválido o paso no permitido».
 
 export interface DraftEntry {
@@ -20,7 +20,12 @@ export type StepOp =
       value: "attended" | "missed" | "cancelled";
     }
   | { kind: "event"; title: string; start: string; end: string }
-  | { kind: "patient"; alias: string; phone: string; consent: boolean };
+  | { kind: "patient"; alias: string; phone: string; consent: boolean }
+  | { kind: "move"; id: string; at: string }
+  | { kind: "message"; phone: string; text: string };
+
+/** Tope del texto de `Mensaje` (contrato: 1 a 250 caracteres). */
+export const MESSAGE_MAX = 250;
 
 const norm = (v: string) =>
   v.normalize("NFKD").replace(/\p{M}/gu, "").trim().toLowerCase();
@@ -104,6 +109,24 @@ export function parseStep(text: string): StepOp | null {
     return parts[0] && /^[\w-]+$/.test(parts[0]) && validInstant(parts[1] ?? "")
       ? { kind: "remind", id: parts[0], at: parts[1] ?? "" }
       : null;
+  if (command === "mover")
+    return parts.length === 2 &&
+      parts[0] &&
+      /^[\w-]+$/.test(parts[0]) &&
+      validInstant(parts[1] ?? "")
+      ? { kind: "move", id: parts[0], at: parts[1] ?? "" }
+      : null;
+  if (command === "mensaje") {
+    // El texto puede llevar «|»: lo que sigue al primero es el mensaje.
+    const bar = args.indexOf("|");
+    const phone = bar === -1 ? "" : args.slice(0, bar).trim();
+    const body = bar === -1 ? "" : args.slice(bar + 1).trim();
+    return /^\d{10}$/.test(phone) &&
+      body.length > 0 &&
+      body.length <= MESSAGE_MAX
+      ? { kind: "message", phone, text: body }
+      : null;
+  }
   if (command === "asistencia") {
     const value = ATTENDANCE[norm(parts[1] ?? "") as keyof typeof ATTENDANCE];
     return parts[0] && /^[\w-]+$/.test(parts[0]) && value

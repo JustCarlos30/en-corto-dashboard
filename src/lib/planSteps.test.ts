@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   attendanceStep,
+  canMove,
   chargeStep,
   eventStep,
   hasSeparators,
   isFuture,
+  messageStep,
+  moveStep,
   mxInstant,
   mxSlot,
   plusHour,
@@ -87,5 +90,34 @@ describe("fechas de México", () => {
     const now = new Date("2026-12-15T12:00:00Z");
     expect(isFuture("2026-12-15T07:00:00-06:00", now)).toBe(true);
     expect(isFuture("2026-12-15T05:00:00-06:00", now)).toBe(false);
+  });
+});
+
+describe("Mover y Mensaje", () => {
+  it("arma las líneas que entiende el servidor", () => {
+    expect(moveStep("a1b2c3d4e5f60718", "2026-12-17T12:00:00-06:00")).toBe(
+      "Mover a1b2c3d4e5f60718 | 2026-12-17T12:00:00-06:00",
+    );
+    expect(messageStep("5500000000", "  Hola, ¿te queda bien a las 5? ")).toBe(
+      "Mensaje 5500000000 | Hola, ¿te queda bien a las 5?",
+    );
+  });
+
+  it("una cita se puede mover salvo cancelada, cerrada o con cobro dudoso", () => {
+    const ok = (status: string, attendance = "scheduled") =>
+      canMove({ status, attendance });
+    for (const status of [
+      "offered",
+      "pending",
+      "expired",
+      "rejected",
+      "verified",
+    ])
+      expect(ok(status)).toBe(true);
+    for (const status of ["draft", "sending", "unknown", "cancelled"])
+      expect(ok(status)).toBe(false);
+    expect(ok("verified", "attended")).toBe(false);
+    expect(ok("pending", "missed")).toBe(false);
+    expect(ok("pending", "cancelled")).toBe(false);
   });
 });

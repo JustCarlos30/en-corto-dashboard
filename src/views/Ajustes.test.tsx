@@ -1,5 +1,11 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  loadPending,
+  POPUP_MESSAGE,
+  parseConnectionHash,
+  savePending,
+} from "../lib/calendarConnect";
 import { mountApp, resetApp } from "../test/harness";
 
 afterEach(() => {
@@ -11,71 +17,415 @@ afterEach(() => {
 const posted = (seen: Array<{ method: string; path: string }>, path: string) =>
   seen.some((r) => r.method === "POST" && r.path === path);
 
-describe("Ajustes: conectar el calendario", () => {
-  it("con el código del número (bearer) lo dice y no abre ninguna ventana", async () => {
-    const open = vi.spyOn(window, "open");
-    const { seen } = await mountApp({
+/** Ventana emergente de mentira: guarda adónde la mandan y se puede «cerrar». */
+function fakePopup() {
+  return { closed: false, close: vi.fn(), location: { href: "" } };
+}
+
+/** Lo que la ventana de Google le manda a quien la abrió al volver. */
+function popupReturns(
+  popup: unknown,
+  href: string,
+  origin = window.location.origin,
+) {
+  const ret = parseConnectionHash(new URL(href).hash);
+  const event = new MessageEvent("message", {
+    origin,
+    data: { type: POPUP_MESSAGE, ...ret },
+  });
+  Object.defineProperty(event, "source", { value: popup });
+  window.dispatchEvent(event);
+}
+
+const jsonError = (status: number, message = "x") =>
+  new Response(JSON.stringify({ error: { code: "unavailable", message } }), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+describe("Ajustes: conectar el calendario con bearer", () => {
+  it("pide connect con return=web, guarda el binding y abre Google en una ventana", async () => {
+    const popup = fakePopup();
+    const open = vi
+      .spyOn(window, "open")
+      .mockReturnValue(popup as unknown as Window);
+    let connectBody: unknown;
+    const { user } = await mountApp({
+      path: "/ajustes",
+      mock: false,
+      cookieCapable: false,
+      intercept: async (req) => {
+        if (new URL(req.url).pathname.endsWith("/connect"))
+          connectBody = await req.json();
+        return undefined;
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Conectar" }));
+    await vi.waitFor(() => expect(popup.location.href).toContain("#conexion="));
+    expect(open).toHaveBeenCalled();
+    expect(connectBody).toEqual({ return: "web" });
+    expect(loadPending()?.binding).toHaveLength(43);
+    // Ya no dice que «no se puede»: avisa que falta terminar en Google.
+    expect(screen.queryByText(/todavía no se puede conectar/)).toBeNull();
+    expect(
+      screen.getByText("Termina la autorización en la ventana de Google."),
+    ).toBeTruthy();
+  });
+
+  it("al volver autorizado completa con state, ticket y binding y queda conectada", async () => {
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    let completeBody: Record<string, string> = {};
+    const { user, seen } = await mountApp({
+      path: "/ajustes",
+      mock: false,
+      cookieCapable: false,
+      intercept: async (req) => {
+        if (new URL(req.url).pathname.endsWith("/complete"))
+          completeBody = (await req.json()) as Record<string, string>;
+        return undefined;
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Conectar" }));
+    await vi.waitFor(() => expect(popup.location.href).toContain("#conexion="));
+    popupReturns(popup, popup.location.href);
+    expect(
+      await screen.findByText("Listo: Google Calendar quedó conectado."),
+    ).toBeTruthy();
+    expect(Object.keys(completeBody).sort()).toEqual([
+      "binding",
+      "state",
+      "ticket",
+    ]);
+    expect(completeBody.binding).toHaveLength(43);
+    expect(posted(seen, "/v1/connections/google-calendar/complete")).toBe(true);
+    expect(
+      await screen.findByRole("button", { name: "Desconectar" }),
+    ).toBeTruthy();
+    expect(loadPending()).toBeNull();
+  });
+
+  it("ignora mensajes de otro origen o de otra ventana", async () => {
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    const { user, seen } = await mountApp({
       path: "/ajustes",
       mock: false,
       cookieCapable: false,
     });
-    const notice = await screen.findByText(/todavía no se puede conectar/);
-    expect(notice.textContent).toContain("Google Calendar");
-    // Sin VITE_API_URL el origen del api es el de la página.
-    expect(
-      screen
-        .getByRole("link", { name: window.location.host })
-        .getAttribute("href"),
-    ).toBe(`${window.location.origin}/app/ajustes`);
-    expect(screen.queryByRole("button", { name: "Conectar" })).toBeNull();
-    expect(open).not.toHaveBeenCalled();
-    expect(posted(seen, "/v1/connections/google-calendar/connect")).toBe(false);
+    await user.click(await screen.findByRole("button", { name: "Conectar" }));
+    await vi.waitFor(() => expect(popup.location.href).toContain("#conexion="));
+    popupReturns(popup, popup.location.href, "https://malo.example");
+    popupReturns({}, popup.location.href);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(posted(seen, "/v1/connections/google-calendar/complete")).toBe(
+      false,
+    );
   });
 
-  it("en el mismo origen del api explica cómo entrar con Google", async () => {
-    await mountApp({ path: "/ajustes", mock: false, cookieCapable: true });
+  it.each([
+    ["cancelado", /Cancelaste la autorización en Google/],
+    ["vencido", /La autorización venció o ya se usó/],
+  ] as const)(
+    "si Google vuelve %s lo dice y no completa nada",
+    async (outcome, text) => {
+      const popup = fakePopup();
+      vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+      const { user, seen } = await mountApp({
+        path: "/ajustes",
+        mock: false,
+        cookieCapable: false,
+        backendOptions: { calendarOutcome: () => outcome },
+      });
+      await user.click(await screen.findByRole("button", { name: "Conectar" }));
+      await vi.waitFor(() =>
+        expect(popup.location.href).toContain("#conexion="),
+      );
+      popupReturns(popup, popup.location.href);
+      expect(await screen.findByText(text)).toBeTruthy();
+      expect(posted(seen, "/v1/connections/google-calendar/complete")).toBe(
+        false,
+      );
+      // Se puede volver a intentar.
+      expect(screen.getByRole("button", { name: "Conectar" })).toBeTruthy();
+    },
+  );
+
+  it.each([
+    [400, /llegó incompleta/],
+    [401, /Tu sesión terminó/],
+    [404, /no existe/],
+    [409, /ya estaba conectado/],
+    [422, /venció \(dura 5 minutos\)/],
+    [501, /todavía no están activadas/],
+    [503, /Google no confirmó la conexión/],
+  ])("un %i al completar dice algo específico", async (status, text) => {
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    const { user } = await mountApp({
+      path: "/ajustes",
+      mock: false,
+      cookieCapable: false,
+      intercept: (req) =>
+        new URL(req.url).pathname.endsWith("/complete")
+          ? jsonError(status)
+          : undefined,
+    });
+    await user.click(await screen.findByRole("button", { name: "Conectar" }));
+    await vi.waitFor(() => expect(popup.location.href).toContain("#conexion="));
+    popupReturns(popup, popup.location.href);
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it("errores al empezar: 501 y 409 con su mensaje y la ventana se cierra", async () => {
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    const { user } = await mountApp({
+      path: "/ajustes",
+      mock: false,
+      cookieCapable: false,
+      intercept: (req) =>
+        new URL(req.url).pathname.endsWith("/connect")
+          ? jsonError(501)
+          : undefined,
+    });
+    await user.click(await screen.findByRole("button", { name: "Conectar" }));
     expect(
-      await screen.findByText(/Cierra sesión, entra con Google/),
+      await screen.findByText(/conexiones todavía no están activadas/),
+    ).toBeTruthy();
+    expect(popup.close).toHaveBeenCalled();
+  });
+
+  it("si cierra la ventana sin terminar, lo dice sin asustar", async () => {
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    const { user } = await mountApp({
+      path: "/ajustes",
+      mock: false,
+      cookieCapable: false,
+    });
+    await user.click(await screen.findByRole("button", { name: "Conectar" }));
+    await vi.waitFor(() => expect(popup.location.href).toContain("#conexion="));
+    popup.closed = true;
+    expect(
+      await screen.findByText(
+        /Cerraste la ventana de Google/,
+        {},
+        { timeout: 3000 },
+      ),
     ).toBeTruthy();
   });
 
-  it("con la cookie del panel sigue conectando y cierra la ventana si el api dice 501", async () => {
-    const popup = { close: vi.fn(), location: { href: "" }, opener: {} };
-    const open = vi
-      .spyOn(window, "open")
-      .mockReturnValue(popup as unknown as Window);
-    const { user, seen } = await mountApp({
+  it("vuelta por redirección: lee el hash, lo limpia y completa con el binding guardado", async () => {
+    const state = "s".repeat(43);
+    const ticket = "t".repeat(43);
+    const binding = "b".repeat(43);
+    savePending({
+      provider: "google-calendar",
+      binding,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      from: "/ajustes",
+    });
+    let completeBody: unknown;
+    const { seen } = await mountApp({
+      path: `/#conexion=autorizado&proveedor=google-calendar&state=${state}&ticket=${ticket}`,
+      mock: false,
+      cookieCapable: false,
+      intercept: async (req) => {
+        if (new URL(req.url).pathname.endsWith("/complete")) {
+          completeBody = await req.json();
+          return new Response(
+            JSON.stringify({
+              connection: {
+                provider: "google-calendar",
+                name: "Google Calendar",
+                state: "active",
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return undefined;
+      },
+    });
+    expect(
+      await screen.findByText("Listo: Google Calendar quedó conectado."),
+    ).toBeTruthy();
+    expect(completeBody).toEqual({ state, ticket, binding });
+    expect(window.location.hash).toBe("");
+    expect(window.location.pathname).toMatch(/\/ajustes$/);
+    expect(posted(seen, "/v1/connections/google-calendar/complete")).toBe(true);
+  });
+
+  it("vuelta autorizada sin solicitud guardada: explica y no completa", async () => {
+    const { seen } = await mountApp({
+      path: `/#conexion=autorizado&proveedor=google-calendar&state=${"s".repeat(43)}&ticket=${"t".repeat(43)}`,
+      mock: false,
+      cookieCapable: false,
+    });
+    expect(await screen.findByText(/No encontramos la solicitud/)).toBeTruthy();
+    expect(posted(seen, "/v1/connections/google-calendar/complete")).toBe(
+      false,
+    );
+  });
+
+  it("ida y vuelta completa contra el simulador", async () => {
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    const { user } = await mountApp({ path: "/ajustes" });
+    await user.click(await screen.findByRole("button", { name: "Conectar" }));
+    await vi.waitFor(() =>
+      expect(popup.location.href).toContain("#conexion=autorizado"),
+    );
+    popupReturns(popup, popup.location.href);
+    expect(await screen.findByText(/quedó conectado/)).toBeTruthy();
+    expect(await screen.findByText(/l•••@gmail.com/)).toBeTruthy();
+  });
+});
+
+describe("Ajustes: conectar el calendario con la cookie del panel", () => {
+  it("sigue igual: connect sin cuerpo y sin binding", async () => {
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    let body = "?";
+    const { user } = await mountApp({
+      path: "/ajustes",
+      session: "cookie",
+      mock: false,
+      intercept: async (req) => {
+        if (new URL(req.url).pathname.endsWith("/connect")) {
+          body = await req.text();
+          return new Response(
+            JSON.stringify({
+              url: `${window.location.origin}/app/ajustes?cookie=1`,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return undefined;
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Conectar" }));
+    await vi.waitFor(() => expect(popup.location.href).toContain("cookie=1"));
+    expect(body).toBe("");
+    expect(loadPending()).toBeNull();
+  });
+
+  it("si el api dice 501 cierra la ventana y lo explica", async () => {
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    const { user } = await mountApp({
       path: "/ajustes",
       session: "cookie",
       mock: false,
       intercept: (req) =>
         req.method === "POST" && new URL(req.url).pathname.endsWith("/connect")
-          ? new Response(
-              JSON.stringify({
-                error: {
-                  code: "unavailable",
-                  message: "Conecta desde el panel.",
-                },
-              }),
-              { status: 501, headers: { "content-type": "application/json" } },
-            )
+          ? jsonError(501)
           : undefined,
     });
     await user.click(await screen.findByRole("button", { name: "Conectar" }));
-    expect(open).toHaveBeenCalled();
     expect(
-      await screen.findByText(/todavía no se puede conectar/),
+      await screen.findByText(/conexiones todavía no están activadas/),
     ).toBeTruthy();
     expect(popup.close).toHaveBeenCalled();
-    expect(posted(seen, "/v1/connections/google-calendar/connect")).toBe(true);
-    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("Ajustes: cuenta bancaria", () => {
+  it("muestra el mensaje del servidor y reintenta una cuenta rechazada", async () => {
+    const { user, backend, seen } = await mountApp({ path: "/ajustes" });
+    const bank = (
+      await screen.findByRole("heading", { name: "Cuenta bancaria" })
+    ).closest("section") as HTMLElement;
+    expect(
+      within(bank).getByText(/Tus cobros CoDi llegan a ella/),
+    ).toBeTruthy();
+    expect(
+      within(bank).queryByRole("button", { name: "Reintentar registro" }),
+    ).toBeNull();
+
+    // El worker rechaza: llega bank.updated y la tarjeta se recarga sola.
+    await act(async () => backend.settleBank("rechazada"));
+    expect(
+      await within(bank).findByText(/El banco no pudo dar de alta esa CLABE/),
+    ).toBeTruthy();
+    expect(within(bank).getByText("Rechazada")).toBeTruthy();
+    expect(
+      within(bank).getByRole("button", { name: "Corregir CLABE" }),
+    ).toBeTruthy();
+
+    await user.click(
+      within(bank).getByRole("button", { name: "Reintentar registro" }),
+    );
+    expect(await within(bank).findByText("Por registrar")).toBeTruthy();
+    expect(posted(seen, "/v1/me/bank/retry")).toBe(true);
+    expect(
+      within(bank).queryByRole("button", { name: "Reintentar registro" }),
+    ).toBeNull();
+
+    // Y el worker termina: activa.
+    await act(async () => backend.settleBank("activa"));
+    expect(await within(bank).findByText("Activa")).toBeTruthy();
   });
 
-  it("en el simulador se puede probar la conexión", async () => {
-    await mountApp({ path: "/ajustes", mock: true });
+  it("un 409 al reintentar dice que ya cambió y vuelve a leer el estado", async () => {
+    const { user, backend } = await mountApp({
+      path: "/ajustes",
+      intercept: (req) =>
+        new URL(req.url).pathname.endsWith("/me/bank/retry")
+          ? jsonError(409, "Ya cambió.")
+          : undefined,
+    });
+    await act(async () => backend.settleBank("rechazada"));
+    const bank = (
+      await screen.findByRole("heading", { name: "Cuenta bancaria" })
+    ).closest("section") as HTMLElement;
+    await user.click(
+      await within(bank).findByRole("button", { name: "Reintentar registro" }),
+    );
     expect(
-      await screen.findByRole("button", { name: "Conectar" }),
+      await within(bank).findByText(/Ya no se puede reintentar/),
     ).toBeTruthy();
+  });
+
+  it("corregir la CLABE manda PATCH /me y vuelve a registrar", async () => {
+    const { user, backend, seen } = await mountApp({ path: "/ajustes" });
+    await act(async () => backend.settleBank("rechazada"));
+    const bank = (
+      await screen.findByRole("heading", { name: "Cuenta bancaria" })
+    ).closest("section") as HTMLElement;
+    await user.click(
+      await within(bank).findByRole("button", { name: "Corregir CLABE" }),
+    );
+    await user.type(
+      within(bank).getByLabelText(/CLABE nueva/),
+      "032180000118359719",
+    );
+    await user.click(within(bank).getByRole("button", { name: "Guardar" }));
+    expect(await within(bank).findByText("Por registrar")).toBeTruthy();
+    expect(seen.some((r) => r.method === "PATCH" && r.path === "/v1/me")).toBe(
+      true,
+    );
+  });
+});
+
+describe("Ajustes: aviso de pacientes", () => {
+  it("la preferencia patientAlert se puede apagar", async () => {
+    const { user, seen } = await mountApp({ path: "/ajustes" });
+    const box = await screen.findByRole("checkbox", {
+      name: /Avisos de pacientes/,
+    });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    await user.click(box);
+    await vi.waitFor(() =>
+      expect(
+        seen.some(
+          (r) =>
+            r.method === "PATCH" && r.path === "/v1/notifications/preferences",
+        ),
+      ).toBe(true),
+    );
+    expect((box as HTMLInputElement).checked).toBe(false);
   });
 });
 
@@ -113,7 +463,7 @@ describe("Ajustes: confirmar antes de borrar", () => {
     const { user, seen } = await mountApp({ path: "/ajustes" });
     const memory = (
       await screen.findByRole("heading", {
-        name: "Lo que recuerda el asistente",
+        name: "Lo que recuerda tu equipo",
       })
     ).closest("section") as HTMLElement;
     const forget = (
