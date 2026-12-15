@@ -5,6 +5,13 @@ import type { Plan, PlanStep } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { AgentTag } from "../components/AgentAvatar";
+import {
+  PickBox,
+  Process,
+  ProcessFold,
+  ProcessRow,
+  Working,
+} from "../components/Process";
 import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
 import { useEvents, useLive } from "../events/EventsProvider";
 import { AGENT_FOR_MISSING, agentForStep } from "../lib/agents";
@@ -14,28 +21,17 @@ import {
   isPlanOpen,
   type Selection,
   selectAll,
-  toggleStep,
 } from "../lib/planSelection";
+import {
+  FOLD_FROM,
+  groupNote,
+  groupSteps,
+  groupTone,
+  stepCount,
+  stepNote,
+  stepTone,
+} from "../lib/process";
 import { pollUntil } from "../lib/settle";
-
-const KIND: Record<PlanStep["kind"], string> = {
-  charge: "Cobro",
-  chargeNew: "Cobro nuevo",
-  move: "Mover cita",
-  remind: "Recordatorio",
-  attendance: "Asistencia",
-  patient: "Paciente",
-  remember: "Recordar",
-  event: "Calendario",
-  message: "Mensaje",
-};
-
-const STEP_STATE: Record<PlanStep["state"], string> = {
-  pending: "Por aprobar",
-  done: "Hecho",
-  failed: "Falló",
-  skipped: "No se hizo",
-};
 
 const PLAN_STATUS: Record<Plan["status"], string> = {
   pending: "Pendiente",
@@ -44,49 +40,135 @@ const PLAN_STATUS: Record<Plan["status"], string> = {
   expired: "Venció",
 };
 
-/** Un cobro «hecho» solo quedó mandado: el dinero cuenta cuando el banco confirma. */
-function stepStateLabel(step: PlanStep): string {
-  if (
-    step.state === "done" &&
-    (step.kind === "charge" || step.kind === "chargeNew")
-  )
-    return "Mandado, esperando al banco";
-  return STEP_STATE[step.state];
+/** El servidor escribe el resumen con *negritas* de chat. */
+const clean = (text: string) => text.replace(/\*/g, "").replace(/^💸\s*/u, "");
+
+/** Elegir pasos por aprobar: cuáles están marcados y cómo cambiarlos. */
+interface Pick {
+  selected: Selection;
+  set: (ns: readonly number[], on: boolean) => void;
 }
 
-/** Lo que el worker avisó: «⚠️ …» se resalta (se hizo a medias o no se hizo). */
-function StepResult({ step }: { step: PlanStep }) {
-  if (!step.result) return null;
-  const text = step.result.replace(/\*/g, "");
-  const warn = text.includes("⚠️");
+function StepRow({
+  step,
+  status,
+  running,
+  pick,
+  child,
+}: {
+  step: PlanStep;
+  status: Plan["status"];
+  running: boolean;
+  pick?: Pick;
+  /** Dentro de un grupo abierto: sin la cara del agente. */
+  child?: boolean;
+}) {
+  const tone = stepTone(step, status, running);
+  const note = stepNote(step, status, running);
+  // «Programado para HH:MM» ya va en la nota: no se repite como resultado.
+  const result =
+    step.result && !/^Programado para/.test(step.result)
+      ? clean(step.result)
+      : null;
+  const warn = result?.includes("⚠️");
+  const summary = clean(step.summary);
   return (
-    <span
-      className={warn ? "step-result warn" : "muted small"}
-      role={warn ? "note" : undefined}
+    <ProcessRow
+      agent={child ? undefined : agentForStep(step).id}
+      text={summary}
+      note={note}
+      tone={tone}
+      right={
+        pick && step.state === "pending" ? (
+          <PickBox
+            checked={pick.selected.has(step.n)}
+            onToggle={() => pick.set([step.n], !pick.selected.has(step.n))}
+            label={summary}
+          />
+        ) : undefined
+      }
     >
-      {text}
-    </span>
+      {result && (
+        <span
+          className={warn ? "step-result warn" : "proc-note"}
+          role={warn ? "note" : undefined}
+        >
+          {result}
+        </span>
+      )}
+    </ProcessRow>
   );
 }
 
-function StepBody({ step }: { step: PlanStep }) {
-  const agent = agentForStep(step);
+/**
+ * Los pasos de un plan como proceso: quién hace cada uno y en qué va. Cuatro o
+ * más pasos seguidos del mismo tipo se pliegan en un renglón («12 cobros CoDi»)
+ * que se abre para verlos uno por uno.
+ */
+export function PlanSteps({
+  plan,
+  running = false,
+  pick,
+}: {
+  plan: Plan;
+  /** Ya se aprobó y el worker lo está ejecutando. */
+  running?: boolean;
+  pick?: Pick;
+}) {
   return (
-    <span className="step-body">
-      <span className="step-meta">
-        <span className="muted small">
-          {step.n}. {KIND[step.kind]}
-          {step.state !== "pending" && ` · ${stepStateLabel(step)}`}
-        </span>
-        <span className="sr-only">
-          {step.state === "pending" ? "Lo propone" : "Lo propuso"}
-        </span>
-        <AgentTag agent={agent.id} />
-      </span>
-      {/* El servidor escribe el resumen con *negritas* de chat. */}
-      <span>{step.summary.replace(/\*/g, "").replace(/^💸\s*/u, "")}</span>
-      <StepResult step={step} />
-    </span>
+    <Process label="Pasos">
+      {groupSteps(plan.steps).map((g) => {
+        if (g.steps.length < FOLD_FROM)
+          return g.steps.map((st) => (
+            <StepRow
+              key={st.n}
+              step={st}
+              status={plan.status}
+              running={running}
+              pick={pick}
+            />
+          ));
+        const open = g.steps
+          .filter((st) => st.state === "pending")
+          .map((st) => st.n);
+        const chosen = pick ? open.filter((n) => pick.selected.has(n)) : [];
+        const title = stepCount(g.kind, g.steps.length);
+        return (
+          <ProcessFold
+            key={g.key}
+            agent={g.agent}
+            title={title}
+            tone={groupTone(
+              g.steps.map((st) => stepTone(st, plan.status, running)),
+            )}
+            note={groupNote(
+              g.steps.map((st) => stepNote(st, plan.status, running)),
+            )}
+            right={
+              pick && open.length > 0 ? (
+                <PickBox
+                  checked={chosen.length === open.length}
+                  partial={chosen.length > 0 && chosen.length < open.length}
+                  onToggle={() => pick.set(open, chosen.length !== open.length)}
+                  label={`${title}: todos`}
+                />
+              ) : undefined
+            }
+          >
+            {g.steps.map((st) => (
+              <StepRow
+                key={st.n}
+                step={st}
+                status={plan.status}
+                running={running}
+                pick={pick}
+                child
+              />
+            ))}
+          </ProcessFold>
+        );
+      })}
+    </Process>
   );
 }
 
@@ -115,15 +197,17 @@ export function PlanCard({
   const api = useApi();
   const now = useNow();
   const [selection, setSelection] = useState<Selection>(() => selectAll(plan));
-  const [busy, setBusy] = useState<"all" | "selected" | "reject" | null>(null);
+  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const open = !running && isPlanOpen(plan, now);
-  const selectedBody = approvalBody(plan, "selected", selection);
+  const pending = plan.steps.filter((st) => st.state === "pending").length;
+  const chosen = approvalBody(plan, "selected", selection)?.steps?.length ?? 0;
+  const all = chosen === pending;
 
-  async function approve(mode: "all" | "selected") {
-    const body = approvalBody(plan, mode, selection);
+  async function approve() {
+    const body = approvalBody(plan, all ? "all" : "selected", selection);
     if (!body) return;
-    setBusy(mode);
+    setBusy("approve");
     setError(null);
     try {
       const result = await unwrap(
@@ -196,28 +280,23 @@ export function PlanCard({
       )}
       <fieldset className="steps" disabled={!open || busy !== null}>
         <legend className="sr-only">Pasos del plan</legend>
-        {plan.steps.map((step) => {
-          const selectable = open && step.state === "pending";
-          return selectable ? (
-            <label key={step.n} className="step">
-              <input
-                type="checkbox"
-                checked={selection.has(step.n)}
-                onChange={() =>
-                  setSelection((s) => toggleStep(s, plan, step.n))
+        <PlanSteps
+          plan={plan}
+          running={running}
+          pick={
+            open
+              ? {
+                  selected: selection,
+                  set: (ns, on) =>
+                    setSelection((sel) => {
+                      const next = new Set(sel);
+                      for (const n of ns) on ? next.add(n) : next.delete(n);
+                      return next;
+                    }),
                 }
-              />
-              <StepBody step={step} />
-            </label>
-          ) : (
-            <div key={step.n} className="step static">
-              <span className="step-n" aria-hidden="true">
-                {step.n}
-              </span>
-              <StepBody step={step} />
-            </div>
-          );
-        })}
+              : undefined
+          }
+        />
       </fieldset>
       {plan.missing && plan.missing.length > 0 && (
         <div className="missing">
@@ -239,30 +318,26 @@ export function PlanCard({
         </p>
       )}
       {running && (
-        <p className="notice" role="status">
-          Aprobado. Lo estoy haciendo; el resultado aparece aquí en cuanto
-          termine.
-        </p>
+        <Working
+          agent="encorto"
+          text="Aprobado. Te aviso aquí en cuanto termine."
+        />
       )}
       {open && (
         <div className="row wrap">
           <button
             className="btn primary"
             type="button"
-            disabled={busy !== null}
-            onClick={() => approve("all")}
+            disabled={busy !== null || chosen === 0}
+            onClick={approve}
           >
-            {busy === "all" ? "Aprobando…" : "Aprobar todo"}
-          </button>
-          <button
-            className="btn"
-            type="button"
-            disabled={busy !== null || !selectedBody}
-            onClick={() => approve("selected")}
-          >
-            {busy === "selected"
+            {busy === "approve"
               ? "Aprobando…"
-              : `Aprobar seleccionados (${selectedBody?.steps?.length ?? 0})`}
+              : all
+                ? "Aprobar todo"
+                : chosen === 0
+                  ? "Elige qué aprobar"
+                  : `Aprobar ${chosen} de ${pending}`}
           </button>
           <button
             className="btn ghost danger"
@@ -411,19 +486,7 @@ export function Planes() {
       {finished && tab === "pending" && (
         <div className="card result" role="status">
           <p className="strong">Plan aprobado</p>
-          <ul>
-            {finished.steps.map((s) => (
-              <li
-                key={s.n}
-                className={
-                  s.result?.includes("⚠️") ? "small step-result warn" : "small"
-                }
-              >
-                {s.n}. {STEP_STATE[s.state]}
-                {s.result ? ` · ${s.result.replace(/\*/g, "")}` : ""}
-              </li>
-            ))}
-          </ul>
+          <PlanSteps plan={finished} />
         </div>
       )}
 

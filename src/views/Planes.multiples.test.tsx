@@ -38,17 +38,18 @@ describe("varios planes por aprobar", () => {
     const own = (
       await screen.findByRole("heading", { name: "Tu equipo propone" })
     ).closest("article") as HTMLElement;
-    const tags = Array.from(own.querySelectorAll(".agent-tag")).map(
+    const who = Array.from(own.querySelectorAll(".proc-who")).map(
       (t) => t.textContent,
     );
-    // Paso 1 recordatorio, paso 2 cobro y las dudas «Qué falta para seguir».
-    expect(tags).toEqual(["El Recordatorio", "En Corto", "Quién es quién"]);
+    // Paso 1 recordatorio y paso 2 cobro; las dudas las firma Quién es quién.
+    expect(who).toEqual(["El Recordatorio", "En Corto"]);
+    expect(own.querySelector(".agent-tag")?.textContent).toBe("Quién es quién");
     const patient = (
       await screen.findByRole("heading", {
         name: "Un paciente pide cambiar su cita",
       })
     ).closest("article") as HTMLElement;
-    expect(patient.querySelector(".agent-tag")?.textContent).toBe("La Agenda");
+    expect(patient.querySelector(".proc-who")?.textContent).toBe("La Agenda");
   });
 
   it("aprobar uno no toca al otro", async () => {
