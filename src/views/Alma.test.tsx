@@ -190,7 +190,15 @@ describe("El alma de tu equipo (con el simulador)", () => {
         name: "El alma de tu equipo",
       }),
     ).toBeTruthy();
-    await user.click(screen.getByRole("link", { name: "Tu equipo" }));
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Secciones" })).getByRole(
+        "link",
+        { name: /^Más/ },
+      ),
+    );
+    await user.click(
+      await screen.findByRole("link", { name: /^Quién es quién/ }),
+    );
     await user.click(
       await screen.findByRole("link", { name: "El alma de tu equipo" }),
     );

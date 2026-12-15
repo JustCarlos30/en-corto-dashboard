@@ -1,3 +1,8 @@
+// La casa del dashboard: la plática con tu equipo. Las propuestas llegan dentro
+// de la conversación y se aprueban ahí; lo que tu equipo dejó por aprobar sin
+// mensaje (lo que armaste en «Nuevo» o lo que pidió un paciente) aparece al
+// final, firmado por quien lo propone. A la derecha, en pantallas anchas, el
+// día en corto.
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -8,14 +13,20 @@ import {
 } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
-import type { ChatMessage } from "../api/types";
+import type { ChatMessage, Plan } from "../api/types";
 import { useApi } from "../app/context";
+import { useTeam } from "../app/team";
 import { useResource } from "../app/useResource";
-import { AgentTag } from "../components/AgentAvatar";
-import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
+import { useMe } from "../auth/AuthProvider";
+import { AgentAvatar, AgentTag } from "../components/AgentAvatar";
+import { Icon } from "../components/Icon";
+import { ErrorState, Loading } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
-import { agentForChatMessage } from "../lib/agents";
-import { formatDateTime } from "../lib/format";
+import { agentForChatMessage, agentsForPlan } from "../lib/agents";
+import { daySummary } from "../lib/day";
+import { formatDateTime, formatMoney, todayMx } from "../lib/format";
+import { firstName } from "../lib/onboardingChat";
+import { plainText } from "../lib/team";
 import { PlanCard } from "./Planes";
 
 function newClientId(): string {
@@ -24,8 +35,16 @@ function newClientId(): string {
     : `${Date.now()}-${Math.random()}`;
 }
 
+/** Ideas para empezar: llenan el mensaje, no lo mandan. */
+export const SUGGESTIONS = [
+  "¿Cuánto llevo hoy?",
+  "Recuérdale a los que faltan",
+  "Agenda a Ana mañana a las 10",
+  "Guarda que el anticipo es de $200",
+];
+
 /** La propuesta de tu equipo, dentro de la conversación, con aprobar y rechazar. */
-function InlinePlan({ planId }: { planId: string }) {
+function InlinePlan({ planId, initial }: { planId: string; initial?: Plan }) {
   const api = useApi();
   const [running, setRunning] = useState(false);
   const plan = useResource(
@@ -42,17 +61,18 @@ function InlinePlan({ planId }: { planId: string }) {
       plan.reload();
     }, [plan.reload]),
   );
-  if (plan.error && !plan.data)
+  const data = plan.data ?? initial;
+  if (plan.error && !data)
     return (
       <Link className="bubble-link" to="/planes">
         Ver lo que propone tu equipo
       </Link>
     );
-  if (!plan.data) return <p className="muted small">Cargando propuesta…</p>;
+  if (!data) return <p className="muted small">Cargando propuesta…</p>;
   return (
     <div className="bubble-plan">
       <PlanCard
-        plan={plan.data}
+        plan={data}
         running={running}
         onStale={plan.reload}
         onDone={(done) => {
@@ -64,8 +84,135 @@ function InlinePlan({ planId }: { planId: string }) {
   );
 }
 
+/** Lo que espera tu sí y no vino de un mensaje: se abre aquí mismo. */
+function Waiting({ plans }: { plans: Plan[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (plans.length === 0) return null;
+  const lead = agentsForPlan(plans[0] as Plan)[0];
+  return (
+    <div className="bubble in">
+      <p className="bubble-from">
+        <AgentTag agent={lead?.id ?? "encorto"} />
+      </p>
+      <p>
+        {plans.length === 1
+          ? "Esto espera tu sí:"
+          : `Hay ${plans.length} cosas que esperan tu sí:`}
+      </p>
+      <ul className="waiting">
+        {plans.map((p) => (
+          <li key={p.id}>
+            <div className="waiting-row">
+              <span>
+                <strong>
+                  {p.source === "patient"
+                    ? "Un paciente pide cambiar su cita"
+                    : p.source === "app"
+                      ? "Lo que pediste tú"
+                      : "Tu equipo propone"}
+                </strong>
+                <span className="muted small">
+                  {" "}
+                  · {plainText(p.steps[0]?.summary ?? "")}
+                  {p.steps.length > 1 && ` y ${p.steps.length - 1} más`}
+                </span>
+              </span>
+              <button
+                className="btn small"
+                type="button"
+                aria-expanded={open === p.id}
+                onClick={() => setOpen(open === p.id ? null : p.id)}
+              >
+                {open === p.id ? "Ocultar" : "Revisar"}
+              </button>
+            </div>
+            {open === p.id && <InlinePlan planId={p.id} initial={p} />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** El día en corto (solo pantallas anchas): lo mismo que la agenda de hoy. */
+function TodayPanel() {
+  const api = useApi();
+  const { pending } = useTeam();
+  const day = todayMx();
+  const agenda = useResource(
+    (signal) =>
+      unwrap(api.GET("/agenda", { params: { query: { day } }, signal })),
+    [api, day],
+  );
+  useLive(
+    ["charge.updated", "payment.verified"],
+    useCallback(() => agenda.reload(), [agenda.reload]),
+  );
+  const summary = agenda.data ? daySummary(agenda.data.items) : null;
+  return (
+    <aside className="today" aria-labelledby="t-today">
+      <h2 id="t-today">Hoy en corto</h2>
+      {!summary ? (
+        <p className="muted small">Cargando tu día…</p>
+      ) : summary.total === 0 ? (
+        <p className="today-big">Sin cobros todavía</p>
+      ) : (
+        <>
+          <p className="today-big">
+            Van {summary.paid} de {summary.total}
+          </p>
+          <p className="muted small">
+            <strong className="accent-text">
+              {formatMoney(summary.confirmedMinor)}
+            </strong>{" "}
+            confirmado por el banco
+          </p>
+          <div
+            className="meter"
+            role="img"
+            aria-label={`${summary.paid} de ${summary.total} pagadas`}
+          >
+            <span
+              style={{ width: `${(summary.paid / summary.total) * 100}%` }}
+            />
+          </div>
+        </>
+      )}
+      <ul className="today-links">
+        <li>
+          <Link to="/planes">
+            <Icon name="aprobar" size={18} />
+            Por aprobar
+            <span className="muted">{pending.length}</span>
+          </Link>
+        </li>
+        <li>
+          <Link to="/agenda">
+            <Icon name="agenda" size={18} />
+            Agenda de hoy
+          </Link>
+        </li>
+        <li>
+          <Link to="/feed">
+            <Icon name="feed" size={18} />
+            Lo que ha caído
+          </Link>
+        </li>
+        <li>
+          <Link to="/nuevo">
+            <Icon name="nuevo" size={18} />
+            Nuevo cobro, cita o recordatorio
+          </Link>
+        </li>
+      </ul>
+    </aside>
+  );
+}
+
 export function Chat() {
   const api = useApi();
+  const me = useMe();
+  const { pending, setWaiting } = useTeam();
   // «Reagendar» deja el mensaje escrito en `?texto=`; se puede editar antes de mandar.
   const [params] = useSearchParams();
   const [text, setText] = useState(() => params.get("texto") ?? "");
@@ -73,6 +220,7 @@ export function Chat() {
   const [error, setError] = useState<string | null>(null);
   const [optimistic, setOptimistic] = useState<ChatMessage[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const history = useResource(
     (signal) =>
       unwrap(
@@ -97,11 +245,24 @@ export function Chat() {
   const waiting = messages.some(
     (m) => m.role === "operadora" && m.status === "queued",
   );
+  useEffect(() => {
+    setWaiting(waiting);
+    return () => setWaiting(false);
+  }, [waiting, setWaiting]);
+
+  const linked = new Set(messages.map((m) => m.planId).filter(Boolean));
+  const loose = pending.filter((p) => !linked.has(p.id));
 
   // Al abrir, al mandar y al llegar una respuesta, la conversación baja al último mensaje.
   // biome-ignore lint/correctness/useExhaustiveDependencies: baja al llegar mensajes nuevos.
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
+    // Las propuestas se cargan después y crecen la conversación: otra vez al final.
+    const later = setTimeout(
+      () => endRef.current?.scrollIntoView?.({ block: "end" }),
+      700,
+    );
+    return () => clearTimeout(later);
   }, [messages.length, history.loading, waiting]);
 
   async function send(event?: FormEvent) {
@@ -133,85 +294,149 @@ export function Chat() {
     }
   }
 
+  function suggest(value: string) {
+    setText(value);
+    inputRef.current?.focus();
+  }
+
+  const name = firstName(me.profile?.name ?? "");
+
   return (
-    <section className="chat">
-      <PageHeader title="Chat" />
-      <p className="muted lead">
-        Habla con En Corto. Si propone hacer algo, te deja un plan para aprobar.
-        Para cobrar, agendar o recordar también puedes usar «Nuevo».
-      </p>
-      <div
-        className="chat-log"
-        role="log"
-        aria-live="polite"
-        aria-label="Conversación con En Corto"
-      >
-        {history.loading ? (
-          <Loading label="Cargando conversación" />
-        ) : history.error && !history.data ? (
-          <ErrorState error={history.error} onRetry={history.reload} />
-        ) : messages.length === 0 ? (
-          <Empty title="Aún no hay mensajes.">
-            Escribe algo como «¿Cuánto llevo hoy?» o «Recuérdale a los que
-            faltan».
-          </Empty>
-        ) : (
-          messages.map((m) => (
-            <div
-              key={m.id}
-              className={`bubble ${m.role === "operadora" ? "out" : "in"}`}
-            >
-              {(() => {
-                const speaker = agentForChatMessage(m);
-                return speaker ? (
-                  <p className="bubble-from">
-                    <AgentTag agent={speaker.id} />
-                  </p>
-                ) : null;
-              })()}
-              <p>{m.text}</p>
-              <p className="meta">
-                {formatDateTime(m.at)}
-                {m.status === "queued" && " · enviado"}
-                {m.status === "failed" && " · no se pudo procesar"}
-              </p>
-              {m.planId && <InlinePlan planId={m.planId} />}
-            </div>
-          ))
-        )}
-        {waiting && (
-          <p className="muted small" role="status">
-            En Corto está respondiendo…
-          </p>
-        )}
-        <div ref={endRef} className="chat-end" />
-      </div>
-      <form className="composer" onSubmit={send}>
-        <label className="sr-only" htmlFor="chat-text">
-          Mensaje para En Corto
-        </label>
-        <textarea
-          id="chat-text"
-          rows={2}
-          maxLength={2000}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKey}
-          placeholder="Escribe a En Corto…"
-        />
-        <button
-          className="btn primary"
-          type="submit"
-          disabled={sending || !text.trim()}
+    <div className="chat-home">
+      <section className="chat" aria-labelledby="t-chat">
+        <h1 id="t-chat" className="sr-only">
+          Chat con tu equipo
+        </h1>
+        <div
+          className="chat-log"
+          role="log"
+          aria-live="polite"
+          aria-label="Conversación con En Corto"
         >
-          {sending ? "Enviando…" : "Enviar"}
-        </button>
-      </form>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+          <div className="bubble in hello">
+            <p className="bubble-from">
+              <AgentTag agent="encorto" />
+            </p>
+            <p>
+              {name ? `Hola, ${name}. ` : "Hola. "}
+              Pídeme lo que necesites: cobrar, agendar, recordar o guardar algo.
+              Te dejo cada propuesta aquí y no se hace nada sin tu sí.
+            </p>
+          </div>
+          {!history.loading && messages.length === 0 && (
+            <div className="bubble in">
+              <p className="bubble-from">
+                <AgentTag agent="encorto" />
+              </p>
+              <p>Si vas empezando, esto ayuda:</p>
+              <ol className="first-steps small">
+                <li>
+                  <Link to="/pacientes">Guarda a tu primer paciente</Link> con
+                  su número y su permiso para escribirle.
+                </li>
+                <li>
+                  Pídeme su cita aquí, o usa{" "}
+                  <Link to="/nuevo?tipo=cita">Nuevo</Link>.
+                </li>
+                <li>
+                  Revisa tu banco y tu calendario en{" "}
+                  <Link to="/conectores">Conectores</Link>.
+                </li>
+                <li>
+                  Opcional: define <Link to="/alma">el alma de tu equipo</Link>,
+                  cómo habla con tus pacientes.
+                </li>
+              </ol>
+            </div>
+          )}
+          {history.loading ? (
+            <Loading label="Cargando conversación" />
+          ) : history.error && !history.data ? (
+            <ErrorState error={history.error} onRetry={history.reload} />
+          ) : (
+            messages.map((m) => {
+              const speaker = agentForChatMessage(m);
+              return (
+                <div
+                  key={m.id}
+                  className={`bubble ${m.role === "operadora" ? "out" : "in"}`}
+                >
+                  {speaker && (
+                    <p className="bubble-from">
+                      <AgentTag agent={speaker.id} />
+                    </p>
+                  )}
+                  <p>{m.text}</p>
+                  <p className="meta">
+                    {formatDateTime(m.at)}
+                    {m.status === "queued" && " · enviado"}
+                    {m.status === "failed" && " · no se pudo procesar"}
+                  </p>
+                  {m.planId && <InlinePlan planId={m.planId} />}
+                </div>
+              );
+            })
+          )}
+          {!history.loading && <Waiting plans={loose} />}
+          {waiting && (
+            <p className="typing" role="status">
+              <AgentAvatar agent="encorto" size={20} face="propone" />
+              En Corto está escribiendo…
+            </p>
+          )}
+          <div ref={endRef} className="chat-end" />
+        </div>
+        <div className="composer-wrap">
+          {!history.loading && messages.length === 0 && (
+            <ul className="chips" aria-label="Ideas para empezar">
+              {SUGGESTIONS.map((s) => (
+                <li key={s}>
+                  <button
+                    type="button"
+                    className="chip"
+                    onClick={() => suggest(s)}
+                  >
+                    {s}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form className="composer" onSubmit={send}>
+            <label className="sr-only" htmlFor="chat-text">
+              Mensaje para En Corto
+            </label>
+            <textarea
+              ref={inputRef}
+              id="chat-text"
+              rows={1}
+              maxLength={2000}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={onKey}
+              placeholder="Escribe a tu equipo…"
+            />
+            <button
+              className="btn primary send"
+              type="submit"
+              aria-label="Enviar"
+              disabled={sending || !text.trim()}
+            >
+              <Icon name="enviar" size={20} />
+            </button>
+          </form>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <p className="composer-hint">
+            Enter manda · Shift + Enter, otra línea ·{" "}
+            <Link to="/nuevo">o usa un formulario</Link>
+          </p>
+        </div>
+      </section>
+      <TodayPanel />
+    </div>
   );
 }

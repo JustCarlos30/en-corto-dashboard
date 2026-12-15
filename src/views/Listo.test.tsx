@@ -12,19 +12,23 @@ afterEach(() => {
 const NEW_PHONE = "5599990000";
 const CLABE = "032180000118359719";
 
+/** El alta es una plática: cada respuesta se escribe y se manda. */
 async function signUp(user: Awaited<ReturnType<typeof mountApp>>["user"]) {
-  await user.type(await screen.findByLabelText("Tu nombre"), "Mariana Soto");
-  await user.type(screen.getByLabelText("Consultorio"), "Nutrición Soto");
-  await user.type(
-    screen.getByLabelText("Precio de la consulta (pesos)"),
-    "700",
+  const say = async (label: string, value: string) => {
+    await user.type(await screen.findByLabelText(label), value);
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+  };
+  await say("Tu nombre", "Mariana Soto");
+  await say("Consultorio", "Nutrición Soto");
+  await user.click(
+    await screen.findByRole("button", { name: "Prefiero no decirlo" }),
   );
-  await user.type(screen.getByLabelText("CLABE (18 dígitos)"), CLABE);
-  await user.type(
-    screen.getByLabelText("Titular de la cuenta"),
-    "Mariana Soto Ruiz",
+  await say("Precio de la consulta (pesos)", "700");
+  await user.click(
+    await screen.findByRole("button", { name: "No pido anticipo" }),
   );
-  await user.click(screen.getByRole("button", { name: "Revisar" }));
+  await say("CLABE (18 dígitos)", CLABE);
+  await say("Titular de la cuenta", "Mariana Soto Ruiz");
   await user.click(
     await screen.findByRole("button", { name: "Sí, activar mi cuenta" }),
   );
@@ -59,10 +63,10 @@ describe("Después del alta: deja lista tu cuenta", () => {
     const { user } = await mountApp({ path: "/", phone: NEW_PHONE });
     await signUp(user);
     await user.click(
-      await screen.findByRole("link", { name: "Ahora no, ir a Hoy" }),
+      await screen.findByRole("link", { name: "Ahora no, ir al chat" }),
     );
     expect(
-      await screen.findByText("Tu cuenta está lista. Empecemos."),
+      await screen.findByText("Si vas empezando, esto ayuda:"),
     ).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Guarda a tu primer paciente" }),
@@ -95,17 +99,22 @@ describe("Después del alta: deja lista tu cuenta", () => {
     expect(await within(bank).findByText("Por registrar")).toBeTruthy();
     await act(async () => backend.settleBank("activa", NEW_PHONE));
     expect(await within(bank).findByText("Activa")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Listo, ir a Hoy" })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Listo, ir al chat" }),
+    ).toBeTruthy();
   });
 
-  it("se puede saltar: «Ahora no» lleva a Hoy", async () => {
+  it("se puede saltar: «Ahora no» lleva al chat", async () => {
     const { user } = await mountApp({ path: "/", phone: NEW_PHONE });
     await signUp(user);
     await user.click(
-      await screen.findByRole("link", { name: "Ahora no, ir a Hoy" }),
+      await screen.findByRole("link", { name: "Ahora no, ir al chat" }),
     );
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Hoy" }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Chat con tu equipo",
+      }),
     ).toBeTruthy();
     // Y no vuelve a llevarla: es una sola vez.
     expect(
@@ -140,7 +149,10 @@ describe("Después del alta: deja lista tu cuenta", () => {
     resetApp();
     await mountApp({ path: "/" });
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Hoy" }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Chat con tu equipo",
+      }),
     ).toBeTruthy();
   });
 
@@ -153,6 +165,8 @@ describe("Después del alta: deja lista tu cuenta", () => {
       }),
     ).toBeTruthy();
     expect(await screen.findByText("Activa")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Listo, ir a Hoy" })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Listo, ir al chat" }),
+    ).toBeTruthy();
   });
 });

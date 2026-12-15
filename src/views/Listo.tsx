@@ -15,7 +15,7 @@ export function Listo() {
           Esta cuenta no tiene perfil propio: no hay nada que dejar listo.
         </p>
         <Link className="btn primary" to="/">
-          Ir a Hoy
+          Ir al chat
         </Link>
       </section>
     );
@@ -29,7 +29,7 @@ export function Listo() {
       </h2>
       <p className="muted lead">
         Dos pasos y tu cuenta queda lista. Puedes saltarlos: los encuentras
-        después en Ajustes.
+        después en Conectores.
       </p>
       <div className="settings">
         <BankCard
@@ -47,7 +47,7 @@ export function Listo() {
       </div>
       <div className="row wrap setup-end">
         <Link className="btn primary" to="/">
-          {bankReady ? "Listo, ir a Hoy" : "Ahora no, ir a Hoy"}
+          {bankReady ? "Listo, ir al chat" : "Ahora no, ir al chat"}
         </Link>
         <Link className="btn ghost" to="/equipo">
           Conocer a tu equipo

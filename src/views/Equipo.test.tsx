@@ -10,7 +10,11 @@ afterEach(() => {
 describe("Tu equipo", () => {
   it("presenta los seis roles con lo que hacen y lo que nunca hacen sin ti", async () => {
     const { user } = await mountApp({ path: "/" });
-    await user.click(await screen.findByRole("link", { name: "Tu equipo" }));
+    const rail = await screen.findByRole("navigation", { name: "Secciones" });
+    await user.click(within(rail).getByRole("link", { name: /^Más/ }));
+    await user.click(
+      await screen.findByRole("link", { name: /^Quién es quién/ }),
+    );
     expect(
       await screen.findByRole("heading", { level: 1, name: "Tu equipo" }),
     ).toBeTruthy();

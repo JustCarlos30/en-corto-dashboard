@@ -1,119 +1,113 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { createAuthClient } from "../api/authFetch";
 import { createApi } from "../api/client";
+import { createMockBackend, type MockBackend } from "../api/mock/server";
 import { TokenStore } from "../api/tokens";
 import { RuntimeContext } from "../app/context";
 import type { Runtime } from "../app/runtime";
 import { AuthProvider } from "./AuthProvider";
+import { googleCodeFor, MOCK_GOOGLE_OPERATOR } from "./mockGoogle";
+
+let backend: MockBackend | null = null;
 
 afterEach(() => {
   cleanup();
+  backend?.stop();
+  backend = null;
   sessionStorage.clear();
   window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
 });
 
-function cookieRuntime(mock = false): {
+const base = `${window.location.origin}/v1`;
+
+interface Setup {
   runtime: Runtime;
-  credentials: string[];
-} {
-  const credentials: string[] = [];
-  const base = `${window.location.origin}/v1`;
+  exchanges: string[];
+}
+
+/** Dashboard contra el simulador del contrato; `override` puede contestar antes. */
+function setup(
+  options: {
+    mock?: boolean;
+    override?: (req: Request) => Response | undefined;
+  } = {},
+): Setup {
+  backend = createMockBackend({ payEveryMs: 0, replyDelayMs: 0 });
+  const real = backend;
+  const exchanges: string[] = [];
+  const transport = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input as Request, init);
+    if (new URL(req.url).pathname.endsWith("/auth/google/exchange"))
+      exchanges.push(await req.clone().text());
+    return options.override?.(req) ?? real.fetch(req);
+  };
   const tokens = new TokenStore();
   const auth = createAuthClient({
     baseUrl: base,
     tokens,
-    credentials: "include",
-    fetch: async (input) => {
-      const req = input as Request;
-      credentials.push(req.credentials);
-      return new Response(
-        JSON.stringify({
-          error: { code: "unauthorized", message: "Sin sesión." },
-        }),
-        { status: 401, headers: { "content-type": "application/json" } },
-      );
-    },
+    credentials: "omit",
+    fetch: transport as typeof fetch,
   });
   return {
-    credentials,
+    exchanges,
     runtime: {
       api: createApi(base, auth.fetch),
       auth,
       tokens,
       base,
-      mock,
-      cookieCapable: !mock,
+      mock: options.mock ?? false,
+      cookieCapable: false,
       endCookieSession: async () => {},
       onAuthLost: () => () => {},
     },
   };
 }
 
-describe("entrar en modo cookie", () => {
-  it("sin cookie del panel pone el código primero y Google solo para quien ya vinculó", async () => {
-    const { runtime, credentials } = cookieRuntime();
-    render(
-      <RuntimeContext.Provider value={runtime}>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
-      </RuntimeContext.Provider>,
-    );
-    expect(
-      await screen.findByRole("heading", { name: "Entra con tu número" }),
-    ).toBeTruthy();
-    // Nada de mandar a escribir «Vincular Google» a un bot.
-    expect(screen.queryByText(/Vincular Google/)).toBe(null);
-    expect(
-      screen.getByText(
-        /Solo funciona con una cuenta de Google que ya vinculaste/,
-      ),
-    ).toBeTruthy();
-    // Ya no manda a /vincular (solo sirve para la primera vinculación).
-    expect(screen.queryByRole("link", { name: "Entrar con Google" })).toBe(
-      null,
-    );
-    expect(
-      screen.getByRole("button", { name: "Entrar con Google" }),
-    ).toBeTruthy();
-    // El modo bearer sigue disponible.
-    expect(screen.getByLabelText("Teléfono (10 dígitos)")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Mandarme el código" }),
-    ).toBeTruthy();
-    // /me se pidió con la cookie del panel.
-    expect(credentials).toContain("include");
-  });
-});
-
-function renderApp(runtime: Runtime) {
-  render(
+function renderApp(runtime: Runtime, strict = false) {
+  const tree = (
     <RuntimeContext.Provider value={runtime}>
       <AuthProvider>
         <App />
       </AuthProvider>
-    </RuntimeContext.Provider>,
+    </RuntimeContext.Provider>
   );
+  render(strict ? <StrictMode>{tree}</StrictMode> : tree);
 }
 
-describe("Entrar con Google desde /app/", () => {
+const reply = (status: number, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify({ error: { code: "x", message: "técnico" } }), {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+  });
+
+describe("pantalla de entrar", () => {
+  it("tiene una sola acción: Entrar con Google (sin teléfono ni código)", async () => {
+    renderApp(setup().runtime);
+    expect(
+      await screen.findByRole("button", { name: "Entrar con Google" }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("textbox")).toBe(null);
+    expect(screen.queryByText(/WhatsApp|código|Teléfono/)).toBe(null);
+  });
+
   it("el botón pide POST /login/start con return=app y explica un 429", async () => {
     const calls: [string, RequestInit | undefined][] = [];
+    renderApp(setup().runtime);
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         calls.push([String(input), init]);
-        return new Response(JSON.stringify({ error: "Request rejected" }), {
+        return new Response("{}", {
           status: 429,
           headers: { "retry-after": "42" },
         });
       }),
     );
-    const { runtime } = cookieRuntime();
-    renderApp(runtime);
     fireEvent.click(
       await screen.findByRole("button", { name: "Entrar con Google" }),
     );
@@ -127,37 +121,137 @@ describe("Entrar con Google desde /app/", () => {
     expect(calls[0]?.[1]?.method).toBe("POST");
     expect(JSON.parse(String(calls[0]?.[1]?.body))).toEqual({ return: "app" });
   });
+});
+
+describe("al volver de Google", () => {
+  it.each([
+    ["no-vinculada", /no tiene acceso a En Corto/],
+    ["sin-verificar", /no está verificado/],
+    ["vencido", "Se venció el intento. Entra de nuevo."],
+    ["error", /Google no completó/],
+    ["limite", /Demasiados intentos/],
+  ])("#login=%s muestra el mensaje y limpia el hash", async (outcome, text) => {
+    window.history.replaceState(null, "", `/app/#login=${outcome}`);
+    const { runtime, exchanges } = setup();
+    renderApp(runtime);
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(window.location.hash).toBe("");
+    expect(window.location.pathname).toBe("/app/");
+    expect(exchanges).toEqual([]);
+  });
+
+  it("canjea el código una sola vez (StrictMode), sin verifier, y entra al día", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      `/app/#login=ok&code=${MOCK_GOOGLE_OPERATOR}`,
+    );
+    const { runtime, exchanges } = setup();
+    renderApp(runtime, true);
+    expect(
+      await screen.findByPlaceholderText("Escribe a tu equipo…"),
+    ).toBeTruthy();
+    expect(window.location.hash).toBe("");
+    expect(exchanges).toHaveLength(1);
+    const sent = JSON.parse(exchanges[0] ?? "{}");
+    expect(sent.code).toBe(MOCK_GOOGLE_OPERATOR);
+    expect(sent.deviceLabel).toMatch(/^Dashboard/);
+    expect("verifier" in sent).toBe(false);
+    expect(sessionStorage.getItem("encorto.session")).toContain("refreshToken");
+  });
+
+  it("una cuenta nueva (scope signup) sigue al alta", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      `/app/#login=ok&code=${googleCodeFor("ana-nueva")}`,
+    );
+    renderApp(setup().runtime, true);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Crea tu cuenta con tu equipo",
+      }),
+    ).toBeTruthy();
+  });
 
   it.each([
-    ["sin-vincular", "", /no está vinculada a ninguna cuenta de En Corto/],
-    ["revisa-whatsapp", "&codigo=0427", /código del mensaje es 0427/],
-    ["vencido", "", /El intento venció/],
-    ["limite", "", /Demasiados intentos/],
+    [401, {}, "Se venció el intento. Entra de nuevo."],
+    [
+      429,
+      { "retry-after": "30" },
+      "Demasiados intentos. Espera 30 segundos y vuelve a intentarlo.",
+    ],
+    [501, {}, /no está disponible en este servidor/],
+    [400, {}, "Se venció el intento. Entra de nuevo."],
+    [500, {}, /Algo falló de nuestro lado/],
   ])(
-    "al volver con #login=%s muestra el mensaje y limpia el hash",
-    async (outcome, extra, text) => {
-      window.history.replaceState(null, "", `/app/#login=${outcome}${extra}`);
-      const { runtime } = cookieRuntime();
-      renderApp(runtime);
+    "si el canje responde %s muestra un mensaje claro",
+    async (status, headers, text) => {
+      window.history.replaceState(
+        null,
+        "",
+        `/app/#login=ok&code=${googleCodeFor("x")}`,
+      );
+      renderApp(
+        setup({
+          override: (req) =>
+            req.url.endsWith("/auth/google/exchange")
+              ? reply(status, headers)
+              : undefined,
+        }).runtime,
+      );
       expect(await screen.findByText(text)).toBeTruthy();
-      expect(window.location.hash).toBe("");
-      expect(window.location.pathname).toBe("/app/");
+      expect(
+        screen.getByRole("button", { name: "Entrar con Google" }),
+      ).toBeTruthy();
+      expect(screen.queryByText("técnico")).toBe(null);
     },
   );
 
-  it("en el simulador no usa la red", async () => {
+  it("sin red al canjear avisa y deja volver a intentar", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      `/app/#login=ok&code=${googleCodeFor("x")}`,
+    );
+    renderApp(
+      setup({
+        override: (req) => {
+          if (req.url.endsWith("/auth/google/exchange"))
+            throw new TypeError("offline");
+          return undefined;
+        },
+      }).runtime,
+    );
+    expect(await screen.findByText(/Revisa tu internet/)).toBeTruthy();
+  });
+});
+
+describe("en el simulador", () => {
+  it("el botón entra directo a la cuenta de demo, sin salir a Google", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    const { runtime } = cookieRuntime(true);
-    renderApp(runtime);
-    const button = await screen.findByRole("button", {
-      name: "Entrar con Google",
-    });
-    const before = fetchSpy.mock.calls.length;
-    fireEvent.click(button);
+    renderApp(setup({ mock: true }).runtime);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Entrar con Google" }),
+    );
     expect(
-      await screen.findByText(/Simulador: no salimos a Google/),
+      await screen.findByPlaceholderText("Escribe a tu equipo…"),
     ).toBeTruthy();
-    expect(fetchSpy.mock.calls.length).toBe(before);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("«cuenta nueva» recorre el camino del alta", async () => {
+    renderApp(setup({ mock: true }).runtime);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Simulador: probar como cuenta nueva",
+      }),
+    );
+    expect(
+      await screen.findByRole("heading", {
+        name: "Crea tu cuenta con tu equipo",
+      }),
+    ).toBeTruthy();
   });
 });

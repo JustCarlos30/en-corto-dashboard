@@ -53,10 +53,12 @@ export function Ajustes() {
               Cuenta de la plataforma: no tiene perfil ni cuenta bancaria
               propia.
             </p>
-            <dl className="summary">
-              <dt>Teléfono (tu cuenta)</dt>
-              <dd className="mono">{formatPhone(me.phone)}</dd>
-            </dl>
+            {me.phone && (
+              <dl className="summary">
+                <dt>Teléfono (tu cuenta)</dt>
+                <dd className="mono">{formatPhone(me.phone)}</dd>
+              </dl>
+            )}
           </section>
         )}
         {me.profile && me.bank && (
@@ -72,7 +74,7 @@ export function Ajustes() {
           <p className="muted small">
             {state.status === "operator" && state.mode === "cookie"
               ? "Entraste con tu sesión en este navegador."
-              : "Entraste con tu número y un código."}
+              : "Entraste con tu cuenta de Google."}
           </p>
           <button className="btn" type="button" onClick={() => void leave()}>
             Cerrar sesión
@@ -88,7 +90,13 @@ export function Ajustes() {
   );
 }
 
-function ProfileCard({ profile, phone }: { profile: Profile; phone: string }) {
+function ProfileCard({
+  profile,
+  phone,
+}: {
+  profile: Profile;
+  phone: string | null;
+}) {
   const api = useApi();
   const { setMe } = useAuth();
   const [editing, setEditing] = useState(false);
@@ -159,8 +167,12 @@ function ProfileCard({ profile, phone }: { profile: Profile; phone: string }) {
                 ? formatMoney(profile.depositMinor)
                 : "Sin anticipo"}
             </dd>
-            <dt>Teléfono (tu cuenta)</dt>
-            <dd className="mono">{formatPhone(phone)}</dd>
+            {phone && (
+              <>
+                <dt>Teléfono (tu cuenta)</dt>
+                <dd className="mono">{formatPhone(phone)}</dd>
+              </>
+            )}
           </dl>
           {saved && (
             <p className="notice" role="status">
