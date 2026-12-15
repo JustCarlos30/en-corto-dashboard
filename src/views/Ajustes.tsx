@@ -74,7 +74,7 @@ export function Ajustes() {
           <p className="muted small">
             {state.status === "operator" && state.mode === "cookie"
               ? "Entraste con tu sesión en este navegador."
-              : "Entraste con tu número y un código."}
+              : "Entraste con tu cuenta de Google."}
           </p>
           <button className="btn" type="button" onClick={() => void leave()}>
             Cerrar sesión

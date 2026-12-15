@@ -148,7 +148,9 @@ describe("al volver de Google", () => {
     );
     const { runtime, exchanges } = setup();
     renderApp(runtime, true);
-    expect(await screen.findByText("Hoy", { selector: "h1" })).toBeTruthy();
+    expect(
+      await screen.findByPlaceholderText("Escribe a tu equipo…"),
+    ).toBeTruthy();
     expect(window.location.hash).toBe("");
     expect(exchanges).toHaveLength(1);
     const sent = JSON.parse(exchanges[0] ?? "{}");
@@ -166,7 +168,9 @@ describe("al volver de Google", () => {
     );
     renderApp(setup().runtime, true);
     expect(
-      await screen.findByRole("heading", { name: "Da de alta tu consultorio" }),
+      await screen.findByRole("heading", {
+        name: "Crea tu cuenta con tu equipo",
+      }),
     ).toBeTruthy();
   });
 
@@ -231,7 +235,9 @@ describe("en el simulador", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Entrar con Google" }),
     );
-    expect(await screen.findByText("Hoy", { selector: "h1" })).toBeTruthy();
+    expect(
+      await screen.findByPlaceholderText("Escribe a tu equipo…"),
+    ).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -243,7 +249,9 @@ describe("en el simulador", () => {
       }),
     );
     expect(
-      await screen.findByRole("heading", { name: "Da de alta tu consultorio" }),
+      await screen.findByRole("heading", {
+        name: "Crea tu cuenta con tu equipo",
+      }),
     ).toBeTruthy();
   });
 });
