@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { outcomeMessage, startGoogleLogin, takeLoginOutcome } from "./google";
+import {
+  exchangeFailureMessage,
+  startGoogleLogin,
+  takeLoginReturn,
+} from "./google";
 
 const json = (body: unknown, init: ResponseInit = {}) =>
   new Response(JSON.stringify(body), {
@@ -41,13 +45,16 @@ describe("startGoogleLogin", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it("404 dice que no está activado", async () => {
-    expect(
-      await startGoogleLogin({
-        fetch: async () => json({}, { status: 404 }),
-        assign: vi.fn(),
-      }),
-    ).toBe("Entrar con Google no está activado en este consultorio.");
+  it("404 o 501 dicen que no está disponible", async () => {
+    for (const status of [404, 501])
+      expect(
+        await startGoogleLogin({
+          fetch: async () => json({}, { status }),
+          assign: vi.fn(),
+        }),
+      ).toBe(
+        "Entrar con Google no está disponible en este servidor por ahora.",
+      );
   });
 
   it("errores, red caída o una URL ajena a Google no navegan", async () => {
@@ -66,40 +73,62 @@ describe("startGoogleLogin", () => {
   });
 });
 
-describe("takeLoginOutcome", () => {
+describe("takeLoginReturn", () => {
   const at = (hash: string) => ({ hash, pathname: "/app/", search: "" });
+  const CODE = "A".repeat(43);
 
-  it("lee el resultado, limpia el hash y conserva la ruta", () => {
+  it("con #login=ok&code=… devuelve el código y limpia el hash", () => {
     const replaceState = vi.fn();
-    expect(takeLoginOutcome(at("#login=ya-vinculada"), { replaceState })).toBe(
-      "Esa cuenta de Google ya está vinculada a otra operadora. Usa otra cuenta.",
-    );
+    expect(
+      takeLoginReturn(at(`#login=ok&code=${CODE}`), { replaceState }),
+    ).toEqual({ kind: "code", code: CODE });
     expect(replaceState).toHaveBeenCalledWith(null, "", "/app/");
   });
 
-  it("no-vinculada manda a entrar con número y código", () => {
-    expect(
-      takeLoginOutcome(at("#login=no-vinculada"), {
-        replaceState: vi.fn(),
-      }),
-    ).toMatch(/Entra con tu número y tu código/);
-  });
-
-  it("revisa-whatsapp con código muestra el código", () => {
-    expect(
-      takeLoginOutcome(at("#login=revisa-whatsapp&codigo=0427"), {
-        replaceState: vi.fn(),
-      }),
-    ).toMatch(/código del mensaje es 0427/);
-  });
-
-  it("un hash ajeno no se toca; un resultado desconocido no muestra nada", () => {
+  it.each([
+    ["no-vinculada", /no tiene acceso a En Corto/],
+    ["sin-verificar", /correo de Google no está verificado/],
+    ["vencido", /Se venció el intento\. Entra de nuevo\./],
+    ["error", /Google no completó/],
+    ["limite", /Demasiados intentos/],
+    ["algo-nuevo", /Google no completó/],
+    ["constructor", /Google no completó/],
+  ])("#login=%s muestra su mensaje y limpia el hash", (outcome, text) => {
     const replaceState = vi.fn();
-    expect(takeLoginOutcome(at("#otra"), { replaceState })).toBeNull();
-    expect(replaceState).not.toHaveBeenCalled();
+    const back = takeLoginReturn(at(`#login=${outcome}`), { replaceState });
+    expect(back?.kind).toBe("outcome");
+    expect(back && "message" in back ? back.message : "").toMatch(text);
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/app/");
+  });
+
+  it("ok sin código válido no canjea nada", () => {
+    const back = takeLoginReturn(at("#login=ok&code=corto"), {
+      replaceState: vi.fn(),
+    });
+    expect(back).toBeNull();
     expect(
-      takeLoginOutcome(at("#login=toString"), { replaceState }),
-    ).toBeNull();
-    expect(outcomeMessage("constructor")).toBeNull();
+      takeLoginReturn(at("#login=ok"), { replaceState: vi.fn() })?.kind,
+    ).toBe("outcome");
+  });
+
+  it("un hash ajeno no se toca", () => {
+    const replaceState = vi.fn();
+    expect(takeLoginReturn(at("#otra"), { replaceState })).toBeNull();
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+});
+
+describe("exchangeFailureMessage", () => {
+  it("un mensaje claro por cada falla", () => {
+    expect(exchangeFailureMessage(401)).toBe(
+      "Se venció el intento. Entra de nuevo.",
+    );
+    expect(exchangeFailureMessage(429, 20)).toBe(
+      "Demasiados intentos. Espera 20 segundos y vuelve a intentarlo.",
+    );
+    expect(exchangeFailureMessage(429)).toMatch(/un minuto/);
+    expect(exchangeFailureMessage(501)).toMatch(/no está disponible/);
+    expect(exchangeFailureMessage(0)).toMatch(/Revisa tu internet/);
+    expect(exchangeFailureMessage(500)).toMatch(/Algo falló/);
   });
 });

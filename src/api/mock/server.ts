@@ -1,6 +1,8 @@
 // Simulador del contrato v1 en el navegador (VITE_API_MOCK=1). Responde como
 // el backend: mismas rutas, códigos y formas, incluido /events por SSE. Sirve
 // para trabajar sin backend; no es la fuente de las reglas.
+
+import { MOCK_GOOGLE_OPERATOR } from "../../auth/mockGoogle";
 import { checkClabe } from "../../lib/clabe";
 import { formatDateTime } from "../../lib/format";
 import { normPhone } from "../../lib/patients";
@@ -19,7 +21,6 @@ import type {
   TokenPair,
 } from "../types";
 import {
-  DEMO_CODE,
   DEMO_PHONE,
   type DemoMe,
   emptySeed,
@@ -208,10 +209,7 @@ export function createMockBackend(options: MockOptions = {}) {
   }
   const sessions: MockSession[] = [];
   const usedRefresh = new Map<string, string>(); // refresh viejo → familia
-  const otps = new Map<
-    string,
-    { code: string; expiresAt: number; tries: number }
-  >();
+  const usedGoogleCodes = new Set<string>();
   const accounts = new Map<string, DemoMe>([[DEMO_PHONE, demoState.me]]);
   const drafts = new Map<string, SignupInput>();
   type AlertKind = Extract<AppEvent["data"], { kind: unknown }>["kind"];
@@ -1007,50 +1005,28 @@ export function createMockBackend(options: MockOptions = {}) {
   > = [
     [
       "POST",
-      /^\/auth\/otp$/,
-      async ({ body }) => {
-        const phone = normPhone(String((await body()).phone ?? ""));
-        if (!phone)
-          return fail(400, "bad_request", "El teléfono debe tener 10 dígitos.");
-        otps.set(phone, {
-          code: DEMO_CODE,
-          expiresAt: now() + 5 * 60_000,
-          tries: 0,
-        });
-        return json(202, {
-          expiresAt: new Date(now() + 5 * 60_000).toISOString(),
-          resendAfterSeconds: 60,
-          testCode: DEMO_CODE,
-        });
-      },
-      "public",
-    ],
-    [
-      "POST",
-      /^\/auth\/otp\/verify$/,
+      /^\/auth\/google\/exchange$/,
       async ({ body }) => {
         const input = await body();
-        const phone = normPhone(String(input.phone ?? ""));
-        const otp = phone ? otps.get(phone) : undefined;
-        if (!phone || !otp || otp.expiresAt < now() || otp.tries >= 5) {
-          return fail(401, "unauthorized", "El código venció. Pide otro.");
-        }
-        if (String(input.code) !== otp.code) {
-          otp.tries += 1;
-          return fail(
-            401,
-            "unauthorized",
-            "Ese código no es. Revisa el WhatsApp y vuelve a intentar.",
-          );
-        }
-        otps.delete(phone);
+        const code = String(input.code ?? "");
+        if (!/^[A-Za-z0-9_-]{43}$/.test(code) || "verifier" in input)
+          return fail(400, "bad_request", "Código con forma inválida.");
+        if (usedGoogleCodes.has(code))
+          return fail(401, "unauthorized", "Se venció el intento.");
+        usedGoogleCodes.add(code);
+        // El simulador no habla con Google: el código ES la cuenta.
+        const identity = code === MOCK_GOOGLE_OPERATOR ? DEMO_PHONE : code;
         const label =
           typeof input.deviceLabel === "string"
             ? input.deviceLabel
             : "Navegador";
         return json(
           200,
-          issue(phone, accounts.has(phone) ? "operator" : "signup", label),
+          issue(
+            identity,
+            accounts.has(identity) ? "operator" : "signup",
+            label,
+          ),
         );
       },
       "public",
@@ -1172,7 +1148,7 @@ export function createMockBackend(options: MockOptions = {}) {
         const me: DemoMe = {
           operatorId: nextId("op"),
           businessId: nextId("biz"),
-          phone,
+          phone: null,
           profile: { ...toDraft(draft) },
           bank: { status: "por-registrar" },
           channel: "en-corto",

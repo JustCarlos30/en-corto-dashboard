@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { MOCK_GOOGLE_OPERATOR } from "../../auth/mockGoogle";
 import { shiftDay, todayMx } from "../../lib/format";
 import { chargeStep, mxInstant, remindStep } from "../../lib/planSteps";
-import { DEMO_CODE, DEMO_PHONE } from "./seed";
 import { createMockBackend, type MockBackend } from "./server";
 
 const BASE = "https://api.test/v1";
@@ -15,15 +15,10 @@ afterEach(() => {
 async function signIn(options: Parameters<typeof createMockBackend>[0] = {}) {
   backend = createMockBackend({ payEveryMs: 0, replyDelayMs: 0, ...options });
   const b = backend;
-  await b.fetch(`${BASE}/auth/otp`, {
+  const login = await b.fetch(`${BASE}/auth/google/exchange`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ phone: DEMO_PHONE }),
-  });
-  const login = await b.fetch(`${BASE}/auth/otp/verify`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ phone: DEMO_PHONE, code: DEMO_CODE }),
+    body: JSON.stringify({ code: MOCK_GOOGLE_OPERATOR }),
   });
   const { accessToken } = (await login.json()) as { accessToken: string };
   const req = (path: string, init: { method?: string; body?: unknown } = {}) =>

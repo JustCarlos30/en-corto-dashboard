@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { DEMO_CODE, DEMO_PHONE } from "./seed";
+import { DEMO_PHONE, googleCodeForPhone } from "./seed";
 import { createMockBackend, type MockBackend } from "./server";
 
 const BASE = "https://api.test/v1";
@@ -23,8 +23,9 @@ async function signInAs(
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-  await post("/auth/otp", { phone });
-  const login = await post("/auth/otp/verify", { phone, code: DEMO_CODE });
+  const login = await post("/auth/google/exchange", {
+    code: googleCodeForPhone(phone),
+  });
   const { accessToken } = (await login.json()) as { accessToken: string };
   const req = (path: string, init: Init = {}) =>
     b.fetch(`${BASE}${path}`, {
@@ -157,8 +158,9 @@ describe("cuentas nuevas", () => {
         },
         body: JSON.stringify(body),
       });
-    await post("/auth/otp", { phone });
-    const login = await post("/auth/otp/verify", { phone, code: DEMO_CODE });
+    const login = await post("/auth/google/exchange", {
+      code: googleCodeForPhone(phone),
+    });
     const { accessToken } = (await login.json()) as { accessToken: string };
     await post(
       "/signup/draft",
