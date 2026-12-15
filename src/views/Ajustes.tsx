@@ -1,10 +1,17 @@
 import { type FormEvent, useState } from "react";
-import { errorMessage, unwrap } from "../api/client";
+import { ApiError, errorMessage, unwrap } from "../api/client";
+import { apiOrigin } from "../api/config";
 import type { BankStatus, Connection, Me, MeUpdate } from "../api/types";
-import { useApi } from "../app/context";
+import { useApi, useRuntime } from "../app/context";
 import { useResource } from "../app/useResource";
 import { useAuth, useMe } from "../auth/AuthProvider";
-import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
+import {
+  ConfirmAction,
+  Empty,
+  ErrorState,
+  Loading,
+  PageHeader,
+} from "../components/ui";
 import { clabeError, cleanClabe } from "../lib/clabe";
 import {
   formatDateTime,
@@ -33,7 +40,7 @@ const BANK: Record<BankStatus, { label: string; tone: string; text: string }> =
     pendiente: {
       label: "En revisión",
       tone: "warn",
-      text: "El banco está revisando tu cuenta. Te avisamos por WhatsApp.",
+      text: "El banco está revisando tu cuenta. Aquí verás cuando cambie.",
     },
     activa: {
       label: "Activa",
@@ -48,7 +55,7 @@ const BANK: Record<BankStatus, { label: string; tone: string; text: string }> =
     "pendiente-manual": {
       label: "En revisión",
       tone: "warn",
-      text: "Revisamos tu cuenta a mano. Te avisamos por WhatsApp.",
+      text: "Revisamos tu cuenta a mano. Aquí verás cuando cambie.",
     },
   };
 
@@ -58,6 +65,16 @@ type BankInfo = NonNullable<Me["bank"]>;
 export function Ajustes() {
   const { logout, state } = useAuth();
   const me = useMe();
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+
+  async function leave() {
+    setLogoutError(null);
+    try {
+      await logout();
+    } catch (cause) {
+      setLogoutError(errorMessage(cause));
+    }
+  }
   return (
     <section>
       <PageHeader title="Ajustes" />
@@ -91,9 +108,14 @@ export function Ajustes() {
               ? "Entraste con la sesión del panel."
               : "Entraste con tu número y un código por WhatsApp."}
           </p>
-          <button className="btn" type="button" onClick={() => void logout()}>
+          <button className="btn" type="button" onClick={() => void leave()}>
             Cerrar sesión
           </button>
+          {logoutError && (
+            <p className="error" role="alert">
+              {logoutError}
+            </p>
+          )}
         </section>
       </div>
     </section>
@@ -332,8 +354,8 @@ function BankCard({
             />
           </label>
           <p className="hint">
-            Al cambiarla la volvemos a registrar con el banco y te avisamos por
-            WhatsApp.
+            Al cambiarla la volvemos a registrar con el banco. Aquí verás cuando
+            cambie su estado.
           </p>
           {error && (
             <p className="error" role="alert">
@@ -371,10 +393,19 @@ function Connections() {
     (signal) => unwrap(api.GET("/connections", { signal })),
     [api],
   );
+  const { state } = useAuth();
+  const { mock, cookieCapable } = useRuntime();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unsupported, setUnsupported] = useState(false);
+  // El api solo arranca la autorización con la cookie del panel; con el código
+  // por WhatsApp (bearer) responde 501. Se avisa antes, sin abrir ventanas.
+  const bearerOnly =
+    !mock && state.status === "operator" && state.mode === "bearer";
+  const needsPanel = bearerOnly || unsupported;
 
   async function connect(c: Connection) {
+    if (needsPanel) return;
     setBusy(c.provider);
     setError(null);
     // La ventana se abre antes del await para que el navegador no la bloquee.
@@ -392,7 +423,9 @@ function Connections() {
       setTimeout(list.reload, 2000);
     } catch (cause) {
       popup?.close();
-      setError(errorMessage(cause));
+      if (cause instanceof ApiError && cause.status === 501)
+        setUnsupported(true);
+      else setError(errorMessage(cause));
     } finally {
       setBusy(null);
     }
@@ -450,7 +483,7 @@ function Connections() {
                 >
                   Desconectar
                 </button>
-              ) : c.state === "closing" ? null : (
+              ) : c.state === "closing" ? null : needsPanel ? null : (
                 <button
                   className="btn"
                   type="button"
@@ -464,6 +497,35 @@ function Connections() {
           ))}
         </ul>
       )}
+      {needsPanel &&
+        list.data?.available &&
+        list.data.items.some(
+          (c) => c.state !== "active" && c.state !== "closing",
+        ) && (
+          <div className="notice" role="status">
+            <p>
+              Con el código de tu número todavía no se puede conectar Google
+              Calendar: esa autorización solo funciona con la sesión del panel
+              (entrando con Google).
+            </p>
+            <p>
+              {cookieCapable ? (
+                <>
+                  Cierra sesión, entra con Google en la pantalla de entrada y
+                  conéctalo desde estos mismos Ajustes.
+                </>
+              ) : (
+                <>
+                  Abre el panel en{" "}
+                  <a href={`${apiOrigin()}/app/ajustes`}>
+                    {new URL(apiOrigin()).host}
+                  </a>{" "}
+                  con tu cuenta de Google y conéctalo en Ajustes.
+                </>
+              )}
+            </p>
+          </div>
+        )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -547,8 +609,14 @@ function Sessions() {
   const [error, setError] = useState<string | null>(null);
 
   async function revoke(id: string, current: boolean) {
-    if (current) return logout();
     setError(null);
+    if (current) {
+      try {
+        return await logout();
+      } catch (cause) {
+        return setError(errorMessage(cause));
+      }
+    }
     try {
       await unwrap(
         api.DELETE("/auth/sessions/{id}", { params: { path: { id } } }),
@@ -580,13 +648,23 @@ function Sessions() {
                   · último uso {formatDateTime(s.lastUsedAt)}
                 </span>
               </span>
-              <button
-                className="btn ghost"
-                type="button"
-                onClick={() => revoke(s.id, s.current)}
-              >
-                {s.current ? "Cerrar esta" : "Cerrar"}
-              </button>
+              {s.current ? (
+                <button
+                  className="btn ghost"
+                  type="button"
+                  onClick={() => revoke(s.id, true)}
+                >
+                  Cerrar esta
+                </button>
+              ) : (
+                <ConfirmAction
+                  label="Cerrar"
+                  prompt={`¿Cerrar la sesión de ${s.label ?? "ese dispositivo"}?`}
+                  confirmLabel="Sí, cerrar"
+                  busyLabel="Cerrando…"
+                  onConfirm={() => revoke(s.id, false)}
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -650,13 +728,13 @@ function Memory() {
                   · {formatDateTime(m.approvedAt)}
                 </span>
               </span>
-              <button
-                className="btn ghost"
-                type="button"
-                onClick={() => forget(m.id)}
-              >
-                Olvidar
-              </button>
+              <ConfirmAction
+                label="Olvidar"
+                prompt={`¿Olvidar «${m.subject}»?`}
+                confirmLabel="Sí, olvidar"
+                busyLabel="Olvidando…"
+                onConfirm={() => forget(m.id)}
+              />
             </li>
           ))}
         </ul>

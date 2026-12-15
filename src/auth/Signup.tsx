@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { errorMessage, unwrap } from "../api/client";
 import type { SignupDraft } from "../api/types";
 import { useApi } from "../app/context";
+import { usePageTitle } from "../app/usePageTitle";
 import { Loading } from "../components/ui";
 import { clabeError, cleanClabe } from "../lib/clabe";
 import { formatMoney, parsePesos } from "../lib/format";
@@ -52,6 +53,7 @@ export function validateSignup(form: Form): Errors {
 }
 
 export function Signup() {
+  usePageTitle("Crear tu cuenta");
   const api = useApi();
   const { finishSignup, logout } = useAuth();
   const [form, setForm] = useState<Form>(EMPTY);

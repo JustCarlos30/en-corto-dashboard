@@ -1,12 +1,14 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { errorMessage } from "../api/client";
 import { useRuntime } from "../app/context";
+import { usePageTitle } from "../app/usePageTitle";
 import { formatPhone } from "../lib/format";
 import { normPhone } from "../lib/patients";
 import { useAuth } from "./AuthProvider";
 import { outcomeMessage, startGoogleLogin, takeLoginOutcome } from "./google";
 
 export function Login({ notice }: { notice?: string }) {
+  usePageTitle("Entrar");
   const { requestOtp, verifyOtp } = useAuth();
   const { mock, cookieCapable } = useRuntime();
   const [step, setStep] = useState<"phone" | "code">("phone");
@@ -109,8 +111,9 @@ export function Login({ notice }: { notice?: string }) {
                     queda como alternativa. */}
                 <h1>Entra a tu panel</h1>
                 <p className="muted">
-                  La primera vez, escribe «Vincular Google» en WhatsApp y abre
-                  el enlace que te mandamos. Después, entra con Google.
+                  Entrar con Google se activa una sola vez: escribe «Vincular
+                  Google» en WhatsApp y abre el enlace que te mandamos. Todo lo
+                  demás lo haces aquí.
                 </p>
                 {notice && <p className="notice">{notice}</p>}
                 {googleStatus && (
@@ -127,7 +130,9 @@ export function Login({ notice }: { notice?: string }) {
                   {googleBusy ? "Abriendo Google…" : "Entrar con Google"}
                 </button>
                 <p className="or">o con tu número</p>
-                <p className="muted">Te mandamos un código por WhatsApp.</p>
+                <p className="muted">
+                  Entras con un código que te llega por WhatsApp.
+                </p>
               </>
             ) : (
               <>
