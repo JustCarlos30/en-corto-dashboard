@@ -87,6 +87,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Qué formas de entrar ofrece este servidor.
+         * @description Sin sesión. `password` es true solo si el servidor tiene activado
+         *     «Entrar con correo» (usuarios de prueba). Un servidor viejo responde 404.
+         */
+        get: operations["authMethods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Entrar con correo y contraseña (usuarios de prueba).
+         * @description Devuelve el mismo par de tokens que `POST /auth/google/exchange`
+         *     (`scope` operator o signup). 401 `invalid_credentials`, 429 `limite`,
+         *     404 `password_login_disabled` si el servidor no lo ofrece.
+         */
+        post: operations["passwordLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/refresh": {
         parameters: {
             query?: never;
@@ -779,7 +822,7 @@ export interface components {
         Error: {
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "unauthorized" | "forbidden" | "signup_required" | "not_found" | "method_not_allowed" | "conflict" | "otp_disabled" | "payload_too_large" | "unsupported_media_type" | "unprocessable" | "rate_limited" | "not_implemented" | "unavailable";
+                code: "bad_request" | "unauthorized" | "forbidden" | "signup_required" | "not_found" | "method_not_allowed" | "conflict" | "otp_disabled" | "payload_too_large" | "unsupported_media_type" | "unprocessable" | "rate_limited" | "invalid_credentials" | "limite" | "password_login_disabled" | "not_implemented" | "unavailable";
                 message: string;
             };
         };
@@ -1367,6 +1410,60 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    authMethods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Formas de entrar disponibles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        google: boolean;
+                        password: boolean;
+                    };
+                };
+            };
+        };
+    };
+    passwordLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                    password: string;
+                    deviceLabel?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sesión abierta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
         };
     };
     refreshSession: {

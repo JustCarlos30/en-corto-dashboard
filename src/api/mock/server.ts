@@ -24,6 +24,8 @@ import {
   DEMO_PHONE,
   type DemoMe,
   emptySeed,
+  MOCK_PASSWORD,
+  MOCK_PASSWORD_EMAIL,
   patientId,
   type SeedState,
   seed,
@@ -1003,6 +1005,30 @@ export function createMockBackend(options: MockOptions = {}) {
   const routes: Array<
     [string, RegExp, Handler, "public" | "any" | "operator"]
   > = [
+    [
+      "GET",
+      /^\/auth\/methods$/,
+      async () => json(200, { google: true, password: true }),
+      "public",
+    ],
+    [
+      "POST",
+      /^\/auth\/password$/,
+      async ({ body }) => {
+        const input = await body();
+        if (
+          input.email !== MOCK_PASSWORD_EMAIL ||
+          input.password !== MOCK_PASSWORD
+        )
+          return fail(401, "invalid_credentials", "Credenciales inválidas.");
+        const label =
+          typeof input.deviceLabel === "string"
+            ? input.deviceLabel
+            : "Navegador";
+        return json(200, issue(DEMO_PHONE, "operator", label));
+      },
+      "public",
+    ],
     [
       "POST",
       /^\/auth\/google\/exchange$/,

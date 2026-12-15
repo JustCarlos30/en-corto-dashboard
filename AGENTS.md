@@ -21,7 +21,7 @@ El modelo o un formulario **propone** → la profesional **aprueba** → el work
 | Un paciente sin permiso de cobros no se puede elegir para cobrar; los motivos de rechazo del servidor se muestran tal cual. | `src/views/Nuevo.test.tsx`; el simulador copia los 422 del servidor en `src/api/mock/server.ts`. |
 | Teléfonos de pacientes y CLABE se muestran como los entrega la API (`•••• 1234`); la CLABE nueva se valida con su dígito verificador. | `src/lib/clabe.ts` y `clabe.test.ts`. |
 | Cada destino de la navegación existe como ruta; el equipo y sus nombres son los mismos que en la app móvil. | `src/lib/navigation.test.ts`, `src/lib/agents.test.ts`, `src/lib/team.test.ts`. |
-| La sesión es solo por Google: el access token vive en memoria y el refresh rota en cada uso. | `src/auth/Login.test.tsx`, `src/auth/google.test.ts`, `src/api/authFetch.test.ts`. |
+| La sesión es por Google (o, solo si el servidor lo ofrece en `GET /auth/methods`, correo y contraseña de prueba): el access token vive en memoria y el refresh rota en cada uso. | `src/auth/Login.test.tsx`, `src/auth/LoginCorreo.test.tsx`, `src/auth/google.test.ts`, `src/api/authFetch.test.ts`. |
 | El simulador respeta el contrato (aprobar, rechazar y cancelar publican los mismos eventos; cancelar con worker lento responde 202). | `src/api/mock/server.test.ts`. |
 
 ## Dónde mirar primero

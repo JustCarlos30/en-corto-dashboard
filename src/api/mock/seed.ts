@@ -19,6 +19,10 @@ import type {
 
 export const DEMO_PHONE = "5512345678";
 
+/** Credencial inventada de «Entrar con correo» en el simulador. */
+export const MOCK_PASSWORD_EMAIL = "demo@example.com";
+export const MOCK_PASSWORD = "demo-demo";
+
 /** Código de Google del simulador para la cuenta de ese teléfono (pruebas). */
 export function googleCodeForPhone(phone: string): string {
   return phone === DEMO_PHONE ? MOCK_GOOGLE_OPERATOR : googleCodeFor(phone);

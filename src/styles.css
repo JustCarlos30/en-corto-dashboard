@@ -2111,6 +2111,31 @@ body:has(.ya-cayo-stack) .toasts {
 .btn.login-google svg {
   flex: none;
 }
+.login-correo-link {
+  margin-top: 0.75rem;
+  margin-left: -1.1rem;
+  font-size: 0.95rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.login-correo {
+  margin-top: 0.75rem;
+  max-width: 22rem;
+}
+.login-pass {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.login-error {
+  color: var(--bad);
+  font-size: 0.9rem;
+  margin: 0.5rem 0;
+}
+.login-correo .btn[type="submit"] {
+  width: 100%;
+  margin-top: 0.5rem;
+}
 .login-small {
   margin-top: 0.9rem;
   font-size: 0.9rem;
