@@ -95,7 +95,7 @@ export function describeAlert(
       return alert.planId
         ? {
             title: `${who} quiere cambiar su cita`,
-            detail: `Pidió otro horario${cita}. Apruébalo o recházalo en Planes.`,
+            detail: `Pidió otro horario${cita}. Apruébalo o recházalo en Por aprobar.`,
             tone: "warn",
             to: "/planes",
             toLabel: "Ver el plan",

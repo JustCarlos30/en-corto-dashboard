@@ -47,8 +47,8 @@ Para publicar a mano: `bash scripts/aws/assert-temporary-credentials.sh` (rechaz
 ## Vistas
 
 - **Hoy**: agenda del día con «Día anterior», «Siguiente», «Hoy» y selector de fecha; «Van X de Y · $ confirmado» del día elegido y plan pendiente. En vivo por `/v1/events`.
-- **Nuevo**: formularios para Cobrar, Nueva cita, Recordatorio y Asistencia. Arman los pasos de `POST /plans` (mismo formato que propone el chat) y llevan a Planes a aprobar; nunca crean un cobro directo. Reagendar no lo expresa `POST /plans`: deja el mensaje escrito en el Chat. También se llega desde el detalle de una cita, de un paciente y desde Hoy.
-- **Planes**: pasos del plan; aprobar todo, aprobar seleccionados o rechazar; vencimiento.
+- **Nuevo**: formularios para Cobrar, Nueva cita, Recordatorio y Asistencia. Arman los pasos de `POST /plans` (mismo formato que propone el chat) y llevan a Por aprobar; nunca crean un cobro directo. Reagendar no lo expresa `POST /plans`: deja el mensaje escrito en el Chat. También se llega desde el detalle de una cita, de un paciente y desde Hoy.
+- **Por aprobar** (ruta `/planes`): pasos del plan; aprobar todo, aprobar seleccionados o rechazar; vencimiento.
 - **Chat**: historial con En Corto y su equipo de agentes visible (quién propone cada paso) y envío; la respuesta llega por eventos.
 - **Cobros**: filtros por fechas y estado, detalle y cancelación.
 - **Pagos**: solo pagos verificados por el banco, con enlace al CEP de Banxico.

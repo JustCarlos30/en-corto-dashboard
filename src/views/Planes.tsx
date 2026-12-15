@@ -380,7 +380,7 @@ export function Planes() {
 
   return (
     <section>
-      <PageHeader title="Planes" />
+      <PageHeader title="Por aprobar" />
       <p className="muted lead">
         Nada que mueva dinero o le escriba a un paciente sale sin tu aprobación.
         Revisa los pasos y aprueba todos o solo algunos. Puede haber varios

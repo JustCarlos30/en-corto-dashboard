@@ -12,7 +12,7 @@ import { useResource } from "./useResource";
 
 const NAV = [
   { to: "/", label: "Hoy", end: true },
-  { to: "/planes", label: "Planes" },
+  { to: "/planes", label: "Por aprobar" },
   { to: "/avisos", label: "Avisos" },
   { to: "/chat", label: "Chat" },
   { to: "/cobros", label: "Cobros" },
@@ -25,7 +25,7 @@ const NAV = [
 /** Título de la pestaña según la ruta (la más específica primero). */
 const TITLES: Array<[RegExp, string]> = [
   [/^\/nuevo/, "Nuevo"],
-  [/^\/planes/, "Planes"],
+  [/^\/planes/, "Por aprobar"],
   [/^\/avisos/, "Avisos"],
   [/^\/equipo/, "Tu equipo"],
   [/^\/listo/, "Deja lista tu cuenta"],
