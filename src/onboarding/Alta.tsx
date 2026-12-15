@@ -13,6 +13,7 @@ import { errorMessage, unwrap } from "../api/client";
 import { useApi } from "../app/context";
 import { usePageTitle } from "../app/usePageTitle";
 import { useAuth } from "../auth/AuthProvider";
+import { DepositPicker } from "../components/DepositPicker";
 import { BrandMark, Icon } from "../components/Icon";
 import { Loading } from "../components/ui";
 import { formatMoney, parsePesos } from "../lib/format";
@@ -24,6 +25,7 @@ import {
   clabeCount,
   clabeSupport,
   clearAlta,
+  depositReview,
   draftBody,
   EMPTY_ALTA,
   FIELD_STEPS,
@@ -271,6 +273,7 @@ export function Alta() {
                     "Consulta",
                     formatMoney(parsePesos(form.price) ?? 0),
                   ],
+                  ["deposit", "Anticipo", depositReview(form)],
                   ["clabe", "CLABE", maskClabe(form.clabe)],
                   ["holder", "Titular", holderOf(form)],
                 ] as const
@@ -323,6 +326,9 @@ export function Alta() {
             )}
             {step === "price" && (
               <p className="alta-support">{C.price.support}</p>
+            )}
+            {step === "deposit" && (
+              <p className="alta-support">{C.deposit.support}</p>
             )}
             {step === "clabe" && (
               <p className="alta-support">{clabeSupport(form.clabeMasked)}</p>
@@ -385,6 +391,18 @@ export function Alta() {
                   <span aria-hidden="true">MXN</span>
                 </div>
               </Field>
+            )}
+            {step === "deposit" && (
+              <DepositPicker
+                big
+                legend={C.deposit.title}
+                value={form.deposit}
+                onChange={(deposit) => update({ deposit })}
+                priceMinor={
+                  stepError("price", form) ? null : parsePesos(form.price)
+                }
+                error={fieldErr}
+              />
             )}
             {step === "clabe" && (
               <Field

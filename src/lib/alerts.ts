@@ -13,6 +13,8 @@ export const ALERT_KINDS: readonly AlertKind[] = [
   "move_requested",
   "move_released",
   "attendance_confirmed",
+  "patient_unreachable",
+  "payment_unanswered",
 ];
 
 /** Los clientes deben ignorar los tipos que no conocen (contrato). */
@@ -122,6 +124,24 @@ export function describeAlert(
         detail: `Confirmó su asistencia${cita}.`,
         tone: "ok",
         canWrite: false,
+        ...toCharge,
+      };
+    case "patient_unreachable":
+      // Mismo texto que la app móvil (lib/alerts.ts); D20/D28 en el backend.
+      return {
+        title: charge ? `No pude escribirle a ${who}` : "No pude escribirle",
+        detail: `El mensaje no le llegó${cita}. Revisa su WhatsApp y, si hace falta, escríbele tú.`,
+        tone: "warn",
+        canWrite: true,
+        ...toCharge,
+      };
+    case "payment_unanswered":
+      // Push del backend (D29): «Cobro sin pagar».
+      return {
+        title: "Cobro sin pagar",
+        detail: `El cobro CoDi de ${who} venció sin pagarse${cita}. Decide si recordarle, cancelarlo o dejarlo así.`,
+        tone: "warn",
+        canWrite: true,
         ...toCharge,
       };
   }

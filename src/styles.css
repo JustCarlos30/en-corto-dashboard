@@ -1265,6 +1265,11 @@ a.list-row:hover {
 .chip[aria-pressed="true"] .muted {
   color: inherit;
 }
+.chip[aria-checked="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
 .today {
   display: none;
 }
@@ -2583,4 +2588,243 @@ input.alta-input::placeholder {
 /* En claro, los personajes de color crema llevan un borde apenas visible. */
 :root[data-theme="light"] .agent-avatar {
   filter: drop-shadow(0 0 0.6px rgb(40 44 30 / 0.55));
+}
+
+/* ---------- Anticipo: tres opciones y lo que verá el paciente */
+.deposit {
+  display: grid;
+  gap: 0.6rem;
+}
+.deposit.big {
+  margin-top: 1.75rem;
+  gap: 0.75rem;
+}
+.deposit-option {
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.deposit-option:hover {
+  border-color: var(--ink-3);
+}
+.deposit.big .deposit-option {
+  border-radius: 0.9rem;
+}
+.deposit-option.on {
+  border-color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.deposit-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  cursor: pointer;
+}
+.deposit.big .deposit-head {
+  padding: 0.9rem 1.1rem;
+}
+input.deposit-radio {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  padding: 0;
+  margin-top: 0.2rem;
+  accent-color: var(--accent-text);
+  flex: none;
+}
+.deposit-text {
+  display: grid;
+  gap: 0.1rem;
+}
+.deposit-label {
+  font-weight: 600;
+}
+.deposit.big .deposit-label {
+  font-size: 1.1rem;
+}
+.deposit-detail {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.deposit-more {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0 0.9rem 0.9rem 2.8rem;
+}
+.deposit.big .deposit-more {
+  padding: 0 1.1rem 1rem 3rem;
+}
+.deposit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.deposit-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 16rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--ink-2);
+}
+.deposit-box:focus-within {
+  border-color: var(--focus);
+}
+input.deposit-input {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+input.deposit-input:focus-visible {
+  outline: none;
+}
+.deposit-more .error {
+  margin: 0;
+}
+.deposit-preview {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.4rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: var(--r-control);
+  background: var(--wa-in);
+  border: 1px solid var(--line);
+}
+.deposit-preview-label {
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+.deposit-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.deposit-pill {
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.deposit-pill.is-main {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* ---------- Primeros pasos (chat) */
+.fs {
+  align-self: stretch;
+  max-width: min(40rem, 100%);
+  padding: 1rem 1.1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-surface);
+  background: var(--surface);
+}
+.fs-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.fs-hdr h2 {
+  font: 600 1.1rem / 1.2 var(--display);
+}
+.fs-tools {
+  display: flex;
+  gap: 0.25rem;
+}
+.fs-meter {
+  height: 4px;
+  margin: 0.75rem 0 0.25rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.fs-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-text);
+  transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.fs-steps {
+  list-style: none;
+  padding: 0;
+}
+.fs-step {
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr) auto;
+  gap: 0.7rem;
+  align-items: start;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.fs-step:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.fs-mark {
+  display: grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-top: 0.05rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-2);
+}
+.fs-mark.done {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.fs-mark.waiting {
+  border-style: dashed;
+  border-color: var(--warn);
+}
+.fs-step.next .fs-mark {
+  border-color: var(--accent-text);
+}
+.fs-body {
+  display: grid;
+  gap: 0.2rem;
+}
+.fs-title {
+  font-weight: 600;
+}
+.fs-step.done .fs-title {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.btn.fs-cta {
+  justify-self: start;
+  margin-top: 0.4rem;
+}
+.fs-collapsed {
+  padding: 0;
+}
+.fs-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  width: 100%;
+  padding: 0.75rem 1.1rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.fs-next-inline {
+  color: var(--accent-text);
 }

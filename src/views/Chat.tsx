@@ -19,12 +19,23 @@ import { useTeam } from "../app/team";
 import { useResource } from "../app/useResource";
 import { useMe } from "../auth/AuthProvider";
 import { AgentTag } from "../components/AgentAvatar";
+import { FirstStepsCard } from "../components/FirstSteps";
 import { Icon } from "../components/Icon";
 import { Working } from "../components/Process";
 import { ErrorState, Loading } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
 import { agentForChatMessage, agentsForPlan } from "../lib/agents";
 import { daySummary } from "../lib/day";
+import {
+  type AccountSignals,
+  bankSignal,
+  calendarConnected,
+  cardMode,
+  chargesInfo,
+  chatShortcuts,
+  clientsInfo,
+  firstSteps,
+} from "../lib/firstSteps";
 import { formatDateTime, formatMoney, todayMx } from "../lib/format";
 import { firstName } from "../lib/signup";
 import { plainText } from "../lib/team";
@@ -214,7 +225,7 @@ function TodayPanel() {
 export function Chat() {
   const api = useApi();
   const me = useMe();
-  const { pending, setWaiting } = useTeam();
+  const { pending, setWaiting, loaded: teamLoaded } = useTeam();
   // «Reagendar» deja el mensaje escrito en `?texto=`; se puede editar antes de mandar.
   const [params] = useSearchParams();
   const [text, setText] = useState(() => params.get("texto") ?? "");
@@ -242,13 +253,42 @@ export function Chat() {
       unwrap(api.GET("/patients", { params: { query: { limit: 1 } }, signal })),
     [api],
   );
+  // Para «Primeros pasos» y las ideas del chat: dónde va la cuenta, leído del servidor.
+  const charges = useResource(
+    (signal) =>
+      unwrap(api.GET("/charges", { params: { query: { limit: 50 } }, signal })),
+    [api],
+  );
+  const connections = useResource(
+    (signal) => unwrap(api.GET("/connections", { signal })),
+    [api],
+  );
+  useLive(
+    ["charge.updated", "payment.verified"],
+    useCallback(() => charges.reload(), [charges.reload]),
+  );
+  // Cargando o con error, una señal no se sabe (null): nada se afirma sin saberlo.
+  const ok = <T,>(r: { data: T | undefined; error: unknown }) =>
+    r.error ? undefined : r.data;
+  const patientsPage = ok(patients);
+  const chargesPage = ok(charges);
+  const connectionsList = ok(connections);
+  const signals: AccountSignals = {
+    pending: teamLoaded ? pending.length : null,
+    clients: patientsPage ? clientsInfo(patientsPage) : null,
+    charges: chargesPage ? chargesInfo(chargesPage.items) : null,
+    calendar: connectionsList ? calendarConnected(connectionsList.items) : null,
+    bank: bankSignal(me),
+    clientChannel: me.clientChannel ?? null,
+  };
+  const checklist = firstSteps(signals);
 
   // El historial llega del más reciente al más viejo; se pinta al revés.
   const server = history.data?.items ?? [];
-  const known = new Set(server.map((m) => m.id));
+  const seenIds = new Set(server.map((m) => m.id));
   const messages = [...server]
     .reverse()
-    .concat(optimistic.filter((m) => !known.has(m.id)));
+    .concat(optimistic.filter((m) => !seenIds.has(m.id)));
   const waiting = messages.some(
     (m) => m.role === "operadora" && m.status === "queued",
   );
@@ -307,6 +347,7 @@ export function Chat() {
   }
 
   const name = firstName(me.profile?.name ?? "");
+  const shortcuts = chatShortcuts(signals);
   // Cuenta sin pacientes: lo primero es agregar uno (no sugerir cobros).
   const hasPatients = (patients.data?.items.length ?? 1) > 0;
   const firstRun =
@@ -334,13 +375,22 @@ export function Chat() {
               Te dejo cada propuesta aquí y no se hace nada sin tu sí.
             </p>
           </div>
-          {firstRun && (
-            <div className="first-run">
-              <Link className="btn primary big" to={FIRST_CHARGE_PATH}>
-                Agrega a tu primer paciente
-              </Link>
-            </div>
+          {messages.length === 0 && !history.loading && (
+            <FirstStepsCard
+              list={checklist}
+              operatorId={me.operatorId}
+              onDraft={suggest}
+            />
           )}
+          {firstRun &&
+            cardMode(checklist, { dismissed: false, collapsed: false }) ===
+              "hidden" && (
+              <div className="first-run">
+                <Link className="btn primary big" to={FIRST_CHARGE_PATH}>
+                  Agrega a tu primer paciente
+                </Link>
+              </div>
+            )}
           {history.loading ? (
             <Loading label="Cargando conversación" />
           ) : history.error && !history.data ? (
@@ -381,15 +431,28 @@ export function Chat() {
         <div className="composer-wrap">
           {!history.loading && messages.length === 0 && hasPatients && (
             <ul className="chips" aria-label="Ideas para empezar">
-              {SUGGESTIONS.map((s) => (
-                <li key={s}>
-                  <button
-                    type="button"
-                    className="chip"
-                    onClick={() => suggest(s)}
-                  >
-                    {s}
-                  </button>
+              {(shortcuts.length > 0
+                ? shortcuts
+                : SUGGESTIONS.map((label) => ({
+                    id: label,
+                    label,
+                    draft: label,
+                  }))
+              ).map((s) => (
+                <li key={s.id}>
+                  {"href" in s && s.href ? (
+                    <Link className="chip" to={s.href}>
+                      {s.label}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      className="chip"
+                      onClick={() => suggest(s.draft ?? s.label)}
+                    >
+                      {s.label}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

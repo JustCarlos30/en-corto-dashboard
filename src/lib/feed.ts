@@ -10,6 +10,12 @@ import { describeAlert, type PatientAlert } from "./alerts";
 import { formatMoney } from "./format";
 import { plainText } from "./team";
 
+/** Quién del equipo firma cada aviso de paciente en el Feed. */
+const ALERT_AGENT: Partial<Record<PatientAlert["kind"], AgentId>> = {
+  move_requested: "agenda",
+  patient_unreachable: "recordatorio",
+  payment_unanswered: "recordatorio",
+};
 export type FeedKind =
   | "paid"
   | "charge-sent"
@@ -163,7 +169,7 @@ export function buildFeed({
       title: view.title,
       text: view.detail,
       tone: ALERT_TONE[view.tone],
-      agent: a.kind === "move_requested" ? "agenda" : "quien",
+      agent: ALERT_AGENT[a.kind] ?? "quien",
       to: view.to,
       unseen: !a.read,
     });

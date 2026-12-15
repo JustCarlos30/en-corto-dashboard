@@ -49,6 +49,7 @@ describe("equipo de agentes", () => {
     expect(Object.keys(AGENT_FOR_STEP).sort()).toEqual(
       [
         "attendance",
+        "cancel",
         "charge",
         "chargeNew",
         "event",

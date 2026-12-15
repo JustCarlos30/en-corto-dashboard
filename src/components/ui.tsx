@@ -107,8 +107,26 @@ export function isUnpaid(status: PaymentStatus): boolean {
   return status === "offered" || status === "pending" || status === "unknown";
 }
 
+/**
+ * Se puede cancelar un cobro sin pagar (D24): borrador, enviado, pendiente,
+ * por confirmar, rechazado o vencido. Nunca pagado; `sending` espera al banco.
+ */
+export const CANCELLABLE: readonly PaymentStatus[] = [
+  "draft",
+  "offered",
+  "pending",
+  "unknown",
+  "rejected",
+  "expired",
+];
+
 export function canCancel(status: PaymentStatus): boolean {
-  return ["draft", "offered", "sending", "pending", "unknown"].includes(status);
+  return CANCELLABLE.includes(status);
+}
+
+/** Ya había un cobro CoDi en el banco del paciente: no se puede retirar. */
+export function codiAlreadySent(status: PaymentStatus): boolean {
+  return status === "pending" || status === "unknown" || status === "expired";
 }
 
 /**

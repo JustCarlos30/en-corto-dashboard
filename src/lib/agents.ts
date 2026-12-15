@@ -115,7 +115,7 @@ export const AGENT_ORDER: AgentId[] = [
   "recordatorio",
 ];
 
-/** Quién propone cada tipo de paso. `message` no tiene rol propio en la landing: lo lleva En Corto. `attendance` es de La Agenda (igual que en la app móvil). */
+/** Quién propone cada tipo de paso. `message` no tiene rol propio en la landing: lo lleva En Corto. `attendance` es de La Agenda (igual que en la app móvil); `cancel` (cancelar un cobro) es de En Corto. */
 export const AGENT_FOR_STEP: Record<PlanStep["kind"], AgentId> = {
   charge: "encorto",
   chargeNew: "encorto",
@@ -126,6 +126,8 @@ export const AGENT_FOR_STEP: Record<PlanStep["kind"], AgentId> = {
   patient: "quien",
   message: "encorto",
   attendance: "agenda",
+  // Cancelar un cobro sin pagar (D24): lo propone En Corto, como el cobro.
+  cancel: "encorto",
 };
 
 /** Las dudas de «Me falta para cobrar» (paciente ambiguo o sin permiso). */

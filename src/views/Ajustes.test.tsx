@@ -563,3 +563,33 @@ describe("Ajustes con una cuenta de solo Google (sin teléfono)", () => {
     expect(document.body.textContent).not.toMatch(/null/);
   });
 });
+
+describe("Ajustes: el anticipo del perfil", () => {
+  it("cambia de fijo a porcentaje y manda los dos campos (el fijo en 0)", async () => {
+    const patches: unknown[] = [];
+    const { user } = await mountApp({
+      path: "/ajustes",
+      intercept: async (req) => {
+        if (req.method === "PATCH" && new URL(req.url).pathname === "/v1/me")
+          patches.push(await req.json());
+        return undefined;
+      },
+    });
+    const perfil = (await screen.findByRole("heading", { name: "Perfil" }))
+      .parentElement as HTMLElement;
+    expect(within(perfil).getByText("$200 fijo")).toBeTruthy();
+    await user.click(within(perfil).getByRole("button", { name: "Editar" }));
+    await user.click(
+      within(perfil).getByRole("radio", { name: /Un porcentaje/ }),
+    );
+    await user.click(within(perfil).getByRole("radio", { name: "30 %" }));
+    expect(
+      within(perfil).getByText("Tu paciente verá: Anticipo $165 · Total $550"),
+    ).toBeTruthy();
+    await user.click(within(perfil).getByRole("button", { name: "Guardar" }));
+    expect(
+      await within(perfil).findByText("30 % del total ($165)"),
+    ).toBeTruthy();
+    expect(patches).toEqual([{ depositMinor: 0, depositPercent: 30 }]);
+  });
+});

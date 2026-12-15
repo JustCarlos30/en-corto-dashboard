@@ -182,7 +182,12 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
         if (cookieMode) {
           target = (
             await unwrap(
-              api.POST("/connections/{provider}/connect", { params }),
+              // Cookie del panel (en retiro): sin cuerpo. El contrato nuevo
+              // ya solo describe bearer, de ahí el `never`.
+              api.POST("/connections/{provider}/connect", {
+                params,
+                body: undefined as never,
+              }),
             )
           ).url;
         } else {

@@ -13,6 +13,7 @@ import { useResource } from "../app/useResource";
 import { AgentTag } from "../components/AgentAvatar";
 import {
   canCancel,
+  codiAlreadySent,
   Empty,
   ErrorState,
   isUnpaid,
@@ -260,7 +261,10 @@ export function CobroDetalle() {
         });
       }
     } catch (cause) {
+      // 404/409: el motivo del servidor tal cual («Ese cobro ya se pagó…»).
       setError(errorMessage(cause));
+      setConfirming(false);
+      charge.reload();
     } finally {
       setBusy(false);
     }
@@ -401,9 +405,17 @@ export function CobroDetalle() {
                 aria-label="Confirmar cancelación"
               >
                 <p>
-                  ¿Cancelar este cobro de {formatMoney(c.amountMinor)}? La
-                  paciente ya no podrá pagarlo.
+                  ¿Cancelar este cobro de {formatMoney(c.amountMinor)} a{" "}
+                  {c.patient.alias}? Se cierra su conversación y ya no se le
+                  manda nada.
                 </p>
+                {codiAlreadySent(c.status) && (
+                  <p className="muted small">
+                    El cobro CoDi que ya le llegó no se puede retirar de su
+                    banco: si lo paga, el pago cuenta igual y nunca se cobra dos
+                    veces.
+                  </p>
+                )}
                 <div className="row">
                   <button
                     className="btn danger"
@@ -411,7 +423,7 @@ export function CobroDetalle() {
                     onClick={cancel}
                     disabled={busy}
                   >
-                    {busy ? "Cancelando…" : "Sí, cancelar"}
+                    {busy ? "Cancelando…" : "Sí, cancelar cobro"}
                   </button>
                   <button
                     className="btn ghost"

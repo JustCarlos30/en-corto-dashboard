@@ -30,6 +30,10 @@ async function signUp(user: User) {
   await answer("¿Cómo te llamas?", "Mariana Soto");
   await answer("¿Cómo se llama tu consultorio?", "Nutrición Soto");
   await answer("¿Cuánto cobras por consulta?", "700");
+  await user.click(
+    await screen.findByRole("radio", { name: /No, que paguen todo/ }),
+  );
+  await user.click(screen.getByRole("button", { name: "Continuar" }));
   await answer("Tu CLABE", CLABE);
   await user.click(
     await screen.findByRole("button", { name: "Sí, a nombre de Mariana Soto" }),
@@ -71,7 +75,7 @@ function popupReturns(popup: unknown, href: string) {
 const REMINDER = /Tu agenda la conectas cuando quieras en/;
 
 describe("conecta tus herramientas", () => {
-  it("sale justo después de activar, sin «N de 5» ni «Salir»", async () => {
+  it("sale justo después de activar, sin «N de 6» ni «Salir»", async () => {
     const { user } = await mountApp({ phone: NEW_PHONE });
     await signUp(user);
     expect(
@@ -91,7 +95,7 @@ describe("conecta tus herramientas", () => {
     expect(within(agenda).getByText("Outlook Calendar, pronto")).toBeTruthy();
     expect(within(agenda).getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByText(/Gmail|Drive/)).toBeNull();
-    expect(screen.queryByText(/de 5/)).toBeNull();
+    expect(screen.queryByText(/de 6/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Salir" })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Secciones" })).toBeNull();
     expect(screen.queryByText("En vivo")).toBeNull();
@@ -288,18 +292,50 @@ describe("bienvenida", () => {
 });
 
 describe("primer uso del chat", () => {
-  it("sin pacientes: «Agrega a tu primer paciente», sin sugerencias ni historial del equipo", async () => {
+  it("sin pacientes: «Primeros pasos» con el paso que sigue, sin sugerencias ni historial del equipo", async () => {
     const { user } = await mountApp({ phone: NEW_PHONE });
     await toListo(user);
     await user.click(screen.getByRole("link", { name: "Ir al chat" }));
+    const card = (
+      await screen.findByRole("heading", { name: "Primeros pasos" })
+    ).closest("section") as HTMLElement;
+    const steps = within(card).getAllByRole("listitem");
     expect(
-      await screen.findByRole("link", { name: "Agrega a tu primer paciente" }),
+      steps.map((li) => li.querySelector(".fs-title")?.firstChild?.textContent),
+    ).toEqual([
+      "Cuenta lista",
+      "Agrega tu primer paciente",
+      "Agenda y cobra tu primera cita",
+      "Pídele a tu paciente que te escriba por WhatsApp",
+      "Conecta tu calendario",
+    ]);
+    expect(within(card).getByText("0 de 4 listos")).toBeTruthy();
+    expect(
+      within(card).getByRole("link", { name: "Agregar a mi primer paciente" }),
     ).toBeTruthy();
     expect(
       screen.queryByRole("list", { name: "Ideas para empezar" }),
     ).toBeNull();
     expect(screen.queryByText(/Tu equipo está listo/)).toBeNull();
     expect(screen.queryByText(/alma/i)).toBeNull();
+  });
+
+  it("con plantilla de invitación (clientChannel template) no hay paso de WhatsApp", async () => {
+    const { user } = await mountApp({
+      phone: NEW_PHONE,
+      backendOptions: { clientChannel: "template" },
+    });
+    await toListo(user);
+    await user.click(screen.getByRole("link", { name: "Ir al chat" }));
+    const card = (
+      await screen.findByRole("heading", { name: "Primeros pasos" })
+    ).closest("section") as HTMLElement;
+    expect(within(card).queryByText(/WhatsApp/)).toBeNull();
+    expect(within(card).getByText("0 de 3 listos")).toBeTruthy();
+    await user.click(within(card).getByRole("button", { name: "Cerrar" }));
+    expect(
+      screen.queryByRole("heading", { name: "Primeros pasos" }),
+    ).toBeNull();
   });
 
   it("con pacientes: las ideas para empezar", async () => {

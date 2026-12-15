@@ -1,19 +1,36 @@
-// El alta, un paso por pantalla: nombre, consultorio, precio, CLABE y titular,
-// y al final «Revisa y activa». Por dentro es el mismo alta de siempre:
+// El alta, un paso por pantalla: nombre, consultorio, precio, anticipo, CLABE
+// y titular, y al final «Revisa y activa». Por dentro es el mismo alta de siempre:
 // PUT /signup/draft → POST /signup/confirm. Aquí vive la lógica pura y el
 // texto; la pantalla está en src/onboarding/Alta.tsx. Mismo texto y orden que
 // la app móvil.
 import type { SignupDraft, SignupInput } from "../api/types";
 import { clabeError, cleanClabe } from "./clabe";
+import {
+  choiceFromProfile,
+  type DepositChoice,
+  type DepositMode,
+  depositBody,
+  depositError,
+  depositSummary,
+  depositValues,
+  emptyDeposit,
+} from "./deposit";
 import { parsePesos } from "./format";
 
-export type FieldStep = "name" | "clinic" | "price" | "clabe" | "holder";
+export type FieldStep =
+  | "name"
+  | "clinic"
+  | "price"
+  | "deposit"
+  | "clabe"
+  | "holder";
 export type AltaStep = FieldStep | "review";
 
 export const FIELD_STEPS: readonly FieldStep[] = [
   "name",
   "clinic",
   "price",
+  "deposit",
   "clabe",
   "holder",
 ];
@@ -22,6 +39,8 @@ export interface AltaForm {
   name: string;
   clinic: string;
   price: string;
+  /** El anticipo (mode null: todavía no contesta). */
+  deposit: DepositChoice;
   /** Solo en memoria: nunca se guarda en el navegador. */
   clabe: string;
   /** true = a su nombre; false = de otra persona; null = no ha contestado. */
@@ -36,6 +55,7 @@ export const EMPTY_ALTA: AltaForm = {
   name: "",
   clinic: "",
   price: "",
+  deposit: emptyDeposit,
   clabe: "",
   holderSelf: null,
   holder: "",
@@ -53,7 +73,7 @@ export const ALTA_COPY = {
   name: {
     title: "¿Cómo te llamas?",
     placeholder: "Mariana Lozano",
-    support: "Son 5 pasos. Ten a la mano tu CLABE.",
+    support: "Son 6 pasos. Ten a la mano tu CLABE.",
   },
   clinic: {
     title: "¿Cómo se llama tu consultorio?",
@@ -61,7 +81,12 @@ export const ALTA_COPY = {
   },
   price: {
     title: "¿Cuánto cobras por consulta?",
-    support: "El anticipo lo agregas después en Ajustes.",
+    support: "Es el monto de cada cobro CoDi; lo cambias cuando quieras.",
+  },
+  deposit: {
+    title: "¿Pides anticipo para apartar la consulta?",
+    support:
+      "Con anticipo, tu paciente aparta su consulta pagando solo una parte; el resto lo cobras después. Lo cambias cuando quieras.",
   },
   clabe: {
     title: "Tu CLABE",
@@ -124,6 +149,13 @@ export function stepError(step: FieldStep, form: AltaForm): string | null {
         ? "Escribe un precio entre $1 y $100,000."
         : null;
     }
+    case "deposit": {
+      const price = parsePesos(form.price);
+      return depositError(
+        form.deposit,
+        stepError("price", form) ? null : price,
+      );
+    }
     case "clabe":
       return clabeError(form.clabe);
     case "holder":
@@ -156,13 +188,25 @@ export function maskClabe(raw: string): string {
   return `•••• ${cleanClabe(raw).slice(-4)}`;
 }
 
-/** El cuerpo de PUT /signup/draft. Anticipo en 0: se agrega en Ajustes. */
+/** Lo que eligió de anticipo, en los dos campos del contrato (0 si no es válido). */
+export function depositOf(form: AltaForm) {
+  return stepError("deposit", form) === null
+    ? depositValues(form.deposit)
+    : { depositMinor: 0, depositPercent: 0 };
+}
+
+/** El anticipo en una línea para la revisión: «30 % del total ($150)». */
+export function depositReview(form: AltaForm): string {
+  return depositSummary(depositOf(form), parsePesos(form.price));
+}
+
+/** El cuerpo de PUT /signup/draft: a lo más uno de los anticipos > 0. */
 export function draftBody(form: AltaForm): SignupInput {
   return {
     name: form.name.trim(),
     clinic: form.clinic.trim(),
     priceMinor: parsePesos(form.price) ?? 0,
-    depositMinor: 0,
+    ...depositBody(depositOf(form)),
     clabe: cleanClabe(form.clabe),
     holder: holderOf(form),
   };
@@ -179,6 +223,8 @@ export function mergeDraft(form: AltaForm, draft: SignupDraft): AltaForm {
     name,
     clinic: form.clinic || draft.clinic,
     price: form.price || String(draft.priceMinor / 100),
+    // Un borrador del servidor ya contestó el anticipo (lo manda al activar).
+    deposit: form.deposit.mode ? form.deposit : choiceFromProfile(draft),
     holderSelf,
     holder: form.holder || (holderSelf ? "" : draft.holder),
     clabeMasked: form.clabeMasked || draft.clabeMasked,
@@ -196,6 +242,7 @@ export function saveAlta(form: AltaForm): void {
     name: form.name,
     clinic: form.clinic,
     price: form.price,
+    deposit: form.deposit,
     holderSelf: form.holderSelf,
     holder: form.holder,
     clabeMasked:
@@ -212,6 +259,17 @@ export function saveAlta(form: AltaForm): void {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
+const MODES: readonly DepositMode[] = ["none", "percent", "fixed"];
+
+function loadDeposit(raw: unknown): DepositChoice {
+  if (!raw || typeof raw !== "object") return emptyDeposit;
+  const r = raw as Record<string, unknown>;
+  const mode = MODES.includes(r.mode as DepositMode)
+    ? (r.mode as DepositMode)
+    : null;
+  return { mode, percent: str(r.percent), fixed: str(r.fixed) };
+}
+
 export function loadAlta(): AltaForm {
   try {
     const raw = JSON.parse(localStorage.getItem(ALTA_KEY) ?? "null");
@@ -223,6 +281,7 @@ export function loadAlta(): AltaForm {
       name: str(raw.name),
       clinic: str(raw.clinic),
       price: str(raw.price),
+      deposit: loadDeposit(raw.deposit),
       holderSelf,
       holder: str(raw.holder),
       clabeMasked: /^•••• \d{4}$/.test(str(raw.clabeMasked))

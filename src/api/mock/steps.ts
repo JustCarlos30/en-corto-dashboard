@@ -1,7 +1,10 @@
 // Lectura de los pasos de POST /plans en el simulador. Refleja lo que hace
 // `parseOperation` del backend con los comandos que el dashboard puede armar
-// (Cobrar, Cita, Recordar, Asistencia, Evento, Paciente, Mover, Mensaje); cualquier otra cosa
+// (Cobrar, Cita, Recordar, Asistencia, Evento, Paciente, Mover, Mensaje,
+// Cancelar); cualquier otra cosa
 // se rechaza igual que allá: «formato inválido o paso no permitido».
+
+import { depositFor } from "../../lib/deposit";
 
 export interface DraftEntry {
   query: string;
@@ -22,7 +25,8 @@ export type StepOp =
   | { kind: "event"; title: string; start: string; end: string }
   | { kind: "patient"; alias: string; phone: string; consent: boolean }
   | { kind: "move"; id: string; at: string }
-  | { kind: "message"; phone: string; text: string };
+  | { kind: "message"; phone: string; text: string }
+  | { kind: "cancel"; id: string };
 
 /** Tope del texto de `Mensaje` (contrato: 1 a 250 caracteres). */
 const MESSAGE_MAX = 250;
@@ -78,11 +82,23 @@ export function parseStep(text: string): StepOp | null {
         concept = "Consulta",
         deposit = "",
       ] = line.split("|").map((v) => v.trim());
-      const depositMinor = deposit
-        ? (moneyMinor(deposit.replace(/^anticipo\s*/i, "")) ?? -1)
-        : undefined;
       const amountMinor =
         moneyMinor(amount.replace(/^\$\s*|\s*(mxn|pesos?)$/gi, "")) ?? 0;
+      // «anticipo 200», «anticipo 30%» (sobre este cobro, al peso) o «sin anticipo».
+      const raw = deposit.replace(/^anticipo\s*/i, "").trim();
+      const percent = /^(\d{1,2})\s*%$/.exec(raw);
+      const depositMinor = !deposit
+        ? undefined
+        : norm(deposit) === "sin anticipo"
+          ? undefined
+          : percent
+            ? Number(percent[1]) >= 1 && Number(percent[1]) <= 90
+              ? depositFor(amountMinor, {
+                  depositMinor: 0,
+                  depositPercent: Number(percent[1]),
+                }) || undefined
+              : -1
+            : (moneyMinor(raw) ?? -1);
       const ok =
         query.length > 0 &&
         query.length <= 80 &&
@@ -108,6 +124,10 @@ export function parseStep(text: string): StepOp | null {
   if (command === "recordar")
     return parts[0] && /^[\w-]+$/.test(parts[0]) && validInstant(parts[1] ?? "")
       ? { kind: "remind", id: parts[0], at: parts[1] ?? "" }
+      : null;
+  if (command === "cancelar")
+    return /^[\w-]+$/.test(args.trim())
+      ? { kind: "cancel", id: args.trim() }
       : null;
   if (command === "mover")
     return parts.length === 2 &&

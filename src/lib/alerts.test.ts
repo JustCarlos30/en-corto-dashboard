@@ -13,7 +13,9 @@ const charge = {
 
 describe("avisos de pacientes", () => {
   it("reconoce los tipos del contrato e ignora los demás", () => {
-    expect(ALERT_KINDS).toHaveLength(7);
+    expect(ALERT_KINDS).toHaveLength(9);
+    expect(isAlertKind("patient_unreachable")).toBe(true);
+    expect(isAlertKind("payment_unanswered")).toBe(true);
     expect(isAlertKind("move_requested")).toBe(true);
     expect(isAlertKind("algo_nuevo")).toBe(false);
     expect(isAlertKind(undefined)).toBe(false);
@@ -63,5 +65,35 @@ describe("avisos de pacientes", () => {
     );
     expect(view.detail).toMatch(/cuando el banco lo confirme/);
     expect(view.detail).toContain("$550");
+  });
+
+  it("no pude escribirle y cobro sin pagar: qué pasó y qué sigue", () => {
+    const off = describeAlert(
+      { kind: "patient_unreachable", chargeId: "c1" },
+      charge,
+      fmt,
+    );
+    expect(off.title).toBe("No pude escribirle a Ana López");
+    expect(off.detail).toMatch(
+      /Revisa su WhatsApp y, si hace falta, escríbele tú\.$/,
+    );
+    expect(off.canWrite).toBe(true);
+    expect(
+      describeAlert(
+        { kind: "patient_unreachable", chargeId: "c1" },
+        undefined,
+        fmt,
+      ).title,
+    ).toBe("No pude escribirle");
+    const late = describeAlert(
+      { kind: "payment_unanswered", chargeId: "c1" },
+      charge,
+      fmt,
+    );
+    expect(late.title).toBe("Cobro sin pagar");
+    expect(late.detail).toBe(
+      "El cobro CoDi de Ana López venció sin pagarse (cita del 2026-12-15). Decide si recordarle, cancelarlo o dejarlo así.",
+    );
+    expect(late.to).toBe("/cobros/c1");
   });
 });
