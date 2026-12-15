@@ -9,7 +9,8 @@ import type { Payment, Plan } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { AgentAvatar } from "../components/AgentAvatar";
-import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
+import { CardsSkeleton } from "../components/Skeleton";
+import { Empty, ErrorState, PageHeader } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
 import { AGENTS, type AgentId } from "../lib/agents";
 import { formatDateTime, shiftDay, todayMx } from "../lib/format";
@@ -117,7 +118,11 @@ export function Historial() {
       </div>
 
       {data.loading ? (
-        <Loading label="Cargando lo que ha hecho tu equipo" />
+        <CardsSkeleton
+          label="Cargando lo que ha hecho tu equipo"
+          lines={2}
+          avatars
+        />
       ) : data.error && !data.data ? (
         <ErrorState error={data.error} onRetry={data.reload} />
       ) : shown.length === 0 ? (

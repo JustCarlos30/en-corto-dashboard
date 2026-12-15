@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRuntime } from "../app/context";
 import { usePageTitle } from "../app/usePageTitle";
 import { AgentAvatar } from "../components/AgentAvatar";
+import type { AgentId } from "../lib/agents";
 import { useAuth } from "./AuthProvider";
 import { startGoogleLogin } from "./google";
 import { googleCodeFor, MOCK_GOOGLE_OPERATOR } from "./mockGoogle";
@@ -30,6 +31,54 @@ function GoogleMark() {
     </svg>
   );
 }
+
+/** Señal discreta para un aviso: un círculo con «!», trazado aquí. */
+function AlertMark() {
+  return (
+    <svg
+      className="login-alert-mark"
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      aria-hidden="true"
+    >
+      <circle
+        cx="9"
+        cy="9"
+        r="8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <path
+        d="M9 5v5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <circle cx="9" cy="12.8" r="1.1" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Lo que garantiza En Corto, con el rol del equipo que lo cuida (copy del producto). */
+const PROOF: Array<{ agent: AgentId; title: string; text: string }> = [
+  {
+    agent: "encorto",
+    title: "Tu equipo arma cada cobro",
+    text: "Y te lo deja para aprobar. Nada sale sin tu «sí».",
+  },
+  {
+    agent: "recordatorio",
+    title: "Tus pacientes solo usan WhatsApp.",
+    text: "Reciben su cita ahí y pagan con CoDi desde la app de su banco.",
+  },
+  {
+    agent: "banco",
+    title: "«¡Ya cayó!» solo cuando el banco confirma",
+    text: "El dinero va directo a tu cuenta.",
+  },
+];
 
 /** Entrar con correo: enlace discreto que abre un formulario pequeño. */
 function PasswordLogin() {
@@ -117,11 +166,18 @@ function PasswordLogin() {
         </div>
       </div>
       {error && (
-        <p className="login-error" role="alert">
-          {error}
+        <p className="login-alert" role="alert">
+          <AlertMark />
+          <span>{error}</span>
         </p>
       )}
-      <button className="btn" type="submit" disabled={busy}>
+      <button
+        className="btn login-submit"
+        type="submit"
+        disabled={busy}
+        aria-busy={busy}
+      >
+        {busy && <span className="spinner" aria-hidden="true" />}
         {busy ? "Entrando…" : "Entrar"}
       </button>
     </form>
@@ -143,56 +199,77 @@ export function Login({ notice }: { notice?: string }) {
       alive = false;
     };
   }, [api]);
-  const [status, setStatus] = useState<string | null>(null);
+  // Lo que falló al intentar; el aviso que llega de fuera se va al reintentar.
+  const [failure, setFailure] = useState<string | null>(null);
+  const [noticeShown, setNoticeShown] = useState(true);
   const [busy, setBusy] = useState(false);
 
   async function onGoogle() {
+    if (busy) return;
+    setBusy(true);
+    setFailure(null);
+    setNoticeShown(false);
     if (mock) {
       // Simulador: sin red, entra directo a la cuenta de demo.
-      await signInWithGoogleCode(MOCK_GOOGLE_OPERATOR);
+      try {
+        await signInWithGoogleCode(MOCK_GOOGLE_OPERATOR);
+      } finally {
+        setBusy(false);
+      }
       return;
     }
-    setBusy(true);
-    setStatus(null);
     const message = await startGoogleLogin();
-    setStatus(message ?? "Te llevamos a Google…");
-    // Si navega, la página se va; si falló, se vuelve a poder intentar.
-    setBusy(message === null);
+    // null: el navegador ya va a Google y el botón sigue ocupado hasta irse.
+    if (message !== null) {
+      setFailure(message);
+      setBusy(false);
+    }
   }
+
+  const message = failure ?? (noticeShown ? notice : undefined);
+  const busyLabel = mock ? "Entrando…" : "Abriendo Google…";
 
   return (
     <main className="login">
       <div className="login-inner">
         <div className="login-copy">
           <p className="login-brand">
-            <AgentAvatar agent="encorto" size={72} />
+            <AgentAvatar agent="encorto" size={56} />
             <span className="brand">En Corto</span>
           </p>
           <h1>Cobra tus consultas con CoDi.</h1>
           <p className="login-lead">
             Tú apruebas cada cobro. El banco confirma cada pago.
           </p>
-          {notice && (
-            <p className="login-notice" role="status">
-              {notice}
+          <div className="login-actions">
+            <button
+              className={`btn primary login-google${busy ? " is-busy" : ""}`}
+              type="button"
+              aria-disabled={busy}
+              aria-busy={busy}
+              onClick={() => void onGoogle()}
+            >
+              <span className="login-g">
+                <GoogleMark />
+              </span>
+              <span className="login-google-label">
+                {busy ? busyLabel : "Entrar con Google"}
+              </span>
+            </button>
+            <p className="sr-only" role="status">
+              {busy ? busyLabel : ""}
             </p>
-          )}
-          {status && (
-            <p className="login-notice" role="status">
-              {status}
-            </p>
-          )}
-          <button
-            className="btn primary login-google"
-            type="button"
-            disabled={busy}
-            onClick={() => void onGoogle()}
-          >
-            <GoogleMark />
-            Entrar con Google
-          </button>
-          {passwordOffered && <PasswordLogin />}
-          <p className="login-small">Tus pacientes solo usan WhatsApp.</p>
+            {message && (
+              <p
+                className={`login-alert${failure ? " is-failure" : ""}`}
+                role={failure ? "alert" : "status"}
+              >
+                <AlertMark />
+                <span>{message}</span>
+              </p>
+            )}
+            {passwordOffered && <PasswordLogin />}
+          </div>
           {mock && (
             <div className="login-demo">
               <p className="login-small">
@@ -212,9 +289,24 @@ export function Login({ notice }: { notice?: string }) {
             </div>
           )}
         </div>
-        <div className="login-art" aria-hidden="true">
-          <AgentAvatar agent="encorto" size={260} />
-        </div>
+        <section className="login-team" aria-label="Cómo cobra En Corto">
+          <div className="login-hero" aria-hidden="true">
+            <span className="login-cloud">
+              <AgentAvatar agent="encorto" size={168} />
+            </span>
+          </div>
+          <ul className="login-proof">
+            {PROOF.map((p) => (
+              <li key={p.agent} className="login-proof-item">
+                <AgentAvatar agent={p.agent} size={34} />
+                <div>
+                  <p className="login-proof-title">{p.title}</p>
+                  <p className="login-proof-text">{p.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </main>
   );

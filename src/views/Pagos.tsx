@@ -4,7 +4,8 @@ import { errorMessage, unwrap } from "../api/client";
 import type { Payment } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
-import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
+import { ListSkeleton } from "../components/Skeleton";
+import { Empty, ErrorState, PageHeader } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
 import {
   formatDateTime,
@@ -104,7 +105,7 @@ export function Pagos() {
       </form>
 
       {list.loading ? (
-        <Loading label="Cargando pagos" />
+        <ListSkeleton label="Cargando pagos" trailing={["amount", "btn"]} />
       ) : list.error && !list.data ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : items.length === 0 ? (

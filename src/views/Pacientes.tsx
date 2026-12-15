@@ -6,13 +6,8 @@ import { useApi } from "../app/context";
 import { useDebounced } from "../app/useDebounced";
 import { useResource } from "../app/useResource";
 import { Process, ProcessRow } from "../components/Process";
-import {
-  Empty,
-  ErrorState,
-  Loading,
-  PageHeader,
-  StatusBadge,
-} from "../components/ui";
+import { DetailSkeleton, ListSkeleton, Spinner } from "../components/Skeleton";
+import { Empty, ErrorState, PageHeader, StatusBadge } from "../components/ui";
 import {
   formatDateTime,
   formatMoney,
@@ -184,7 +179,12 @@ export function Pacientes() {
       </label>
 
       {list.loading ? (
-        <Loading label="Cargando pacientes" />
+        <ListSkeleton
+          label="Cargando pacientes"
+          lead="none"
+          trailing={["badge"]}
+          rows={6}
+        />
       ) : list.error && !list.data ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : items.length === 0 ? (
@@ -225,8 +225,15 @@ export function Pacientes() {
               type="button"
               onClick={more}
               disabled={loadingMore}
+              aria-busy={loadingMore}
             >
-              {loadingMore ? "Cargando…" : "Cargar más"}
+              {loadingMore ? (
+                <>
+                  <Spinner /> Cargando…
+                </>
+              ) : (
+                "Cargar más"
+              )}
             </button>
           )}
           {moreError && (
@@ -537,7 +544,7 @@ export function PacienteDetalle() {
         </Link>
       </p>
       {patient.loading ? (
-        <Loading label="Cargando paciente" />
+        <DetailSkeleton label="Cargando paciente" />
       ) : patient.error && !p ? (
         <ErrorState error={patient.error} onRetry={patient.reload} />
       ) : p ? (

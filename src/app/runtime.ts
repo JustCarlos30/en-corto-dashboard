@@ -30,7 +30,14 @@ export async function createRuntime(): Promise<Runtime> {
   let transport: typeof fetch | undefined;
   if (API_MOCK) {
     const { createMockBackend } = await import("../api/mock/server");
-    transport = createMockBackend().fetch as typeof fetch;
+    const mock = createMockBackend().fetch as typeof fetch;
+    // Para ver los estados de carga: VITE_API_MOCK_DELAY_MS=1500 pnpm dev.
+    const delay = Number(import.meta.env.VITE_API_MOCK_DELAY_MS ?? 0);
+    const slow: typeof fetch = async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      return mock(...args);
+    };
+    transport = delay > 0 ? slow : mock;
   }
   const cookieCapable = sameOriginApi();
   const auth = createAuthClient({
