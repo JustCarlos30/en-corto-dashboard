@@ -119,7 +119,7 @@ export function PatientPicker({
   );
 }
 
-export function chargeLabel(c: Charge): string {
+function chargeLabel(c: Charge): string {
   return `${formatDateTime(c.appointmentAt)} · ${c.patient.alias} · ${formatMoney(c.amountMinor)}`;
 }
 

@@ -66,7 +66,7 @@ export function hasSeparators(text: string): boolean {
   return /[|;]/.test(text);
 }
 
-export function pesosText(minor: number): string {
+function pesosText(minor: number): string {
   return (minor / 100).toFixed(2);
 }
 
@@ -108,8 +108,6 @@ export function moveStep(chargeId: string, at: string): string {
 
 /** Texto de `Mensaje`: de 1 a 250 caracteres (el servidor lo vuelve a revisar). */
 export const MESSAGE_MAX = 250;
-/** Máximo de mensajes por plan (uno por paciente). */
-export const MESSAGES_PER_PLAN = 3;
 
 /** `Mensaje <teléfono de 10 dígitos> | <texto>`. */
 export function messageStep(phone: string, text: string): string {

@@ -53,7 +53,7 @@ export const PUSH_PREFS: ReadonlyArray<{
 ];
 
 /** Omisiones del contrato (`default` de NotificationPreferences). */
-export const PREF_DEFAULTS: Required<NotificationPreferences> = {
+const PREF_DEFAULTS: Required<NotificationPreferences> = {
   paymentVerified: true,
   planCreated: true,
   chatMessage: true,

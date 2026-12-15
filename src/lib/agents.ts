@@ -115,7 +115,7 @@ export const AGENT_ORDER: AgentId[] = [
   "recordatorio",
 ];
 
-/** Quién propone cada tipo de paso. `message` y `attendance` no tienen rol propio en la landing: los lleva En Corto. */
+/** Quién propone cada tipo de paso. `message` no tiene rol propio en la landing: lo lleva En Corto. `attendance` es de La Agenda (igual que en la app móvil). */
 export const AGENT_FOR_STEP: Record<PlanStep["kind"], AgentId> = {
   charge: "encorto",
   chargeNew: "encorto",
@@ -125,7 +125,7 @@ export const AGENT_FOR_STEP: Record<PlanStep["kind"], AgentId> = {
   remember: "memoria",
   patient: "quien",
   message: "encorto",
-  attendance: "encorto",
+  attendance: "agenda",
 };
 
 /** Las dudas de «Me falta para cobrar» (paciente ambiguo o sin permiso). */

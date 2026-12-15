@@ -25,7 +25,7 @@ export type StepOp =
   | { kind: "message"; phone: string; text: string };
 
 /** Tope del texto de `Mensaje` (contrato: 1 a 250 caracteres). */
-export const MESSAGE_MAX = 250;
+const MESSAGE_MAX = 250;
 
 const norm = (v: string) =>
   v.normalize("NFKD").replace(/\p{M}/gu, "").trim().toLowerCase();
@@ -38,7 +38,7 @@ function validDay(value: string): boolean {
   );
 }
 
-export function validInstant(value: string): boolean {
+function validInstant(value: string): boolean {
   return (
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})$/.test(
       value,

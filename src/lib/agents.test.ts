@@ -40,7 +40,7 @@ describe("equipo de agentes", () => {
     ["remember", "Memoria"],
     ["patient", "Quién es quién"],
     ["message", "En Corto"],
-    ["attendance", "En Corto"],
+    ["attendance", "La Agenda"],
   ] as const)("el paso %s lo propone %s", (kind, name) => {
     expect(agentForStep(step(kind)).name).toBe(name);
   });
