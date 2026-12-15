@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { errorMessage } from "../api/client";
+import { errorMessage, isUnavailable } from "../api/client";
 import type { PaymentStatus } from "../api/types";
 
 export function Loading({ label = "Cargando" }: { label?: string }) {
@@ -18,6 +18,23 @@ export function ErrorState({
   error: unknown;
   onRetry?: () => void;
 }) {
+  if (isUnavailable(error))
+    return (
+      <div className="state calm-state" role="status">
+        <p className="strong">No disponible por ahora</p>
+        <p className="muted small">
+          {errorMessage(error)}
+          {error.retryAfter
+            ? ` Prueba de nuevo en ${error.retryAfter >= 60 ? `${Math.round(error.retryAfter / 60)} min` : `${error.retryAfter} s`}.`
+            : ""}
+        </p>
+        {onRetry && (
+          <button className="btn" type="button" onClick={onRetry}>
+            Reintentar
+          </button>
+        )}
+      </div>
+    );
   return (
     <div className="state error-state" role="alert">
       <p>{errorMessage(error)}</p>

@@ -36,7 +36,9 @@ describe("dashboard con el simulador", () => {
       await screen.findByLabelText("Teléfono (10 dígitos)"),
       "55 1234 5678",
     );
-    await user.click(screen.getByRole("button", { name: "Mandar código" }));
+    await user.click(
+      screen.getByRole("button", { name: "Mandarme el código" }),
+    );
     await user.type(
       await screen.findByLabelText("Código de 6 dígitos"),
       "123456",
@@ -45,8 +47,8 @@ describe("dashboard con el simulador", () => {
 
     expect(await screen.findByText("Hoy", { selector: "h1" })).toBeTruthy();
     const tally = await screen.findByText(/Van/);
-    expect(tally.textContent).toBe("Van 7 de 12");
-    expect(screen.getByText("$3,850")).toBeTruthy();
+    expect(tally.textContent).toBe("Van 11 de 12");
+    expect(screen.getByText("$6,050")).toBeTruthy();
     // Luis mandó captura: sigue pendiente.
     const luis = screen.getByText("Luis Peña").closest("a");
     expect(luis?.textContent).toContain("Pendiente");

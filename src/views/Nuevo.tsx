@@ -2,8 +2,7 @@
 // arma los pasos de POST /plans (que el servidor valida con el mismo
 // `parseOperation` que el asistente) y lleva a Planes para aprobar. Aquí nunca
 // se crea un cobro directo: el formulario propone, la operadora aprueba y el
-// servidor verifica. Reagendar no lo expresa POST /plans: termina en el chat
-// con el mensaje ya escrito.
+// servidor verifica.
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
@@ -27,10 +26,14 @@ import {
   type AttendanceValue,
   attendanceStep,
   CONCEPT_MAX,
+  canMove,
   chargeStep,
   eventStep,
   hasSeparators,
   isFuture,
+  MESSAGE_MAX,
+  messageStep,
+  moveStep,
   mxInstant,
   mxSlot,
   plusHour,
@@ -44,6 +47,7 @@ const KINDS = [
   { id: "recordar", label: "Recordatorio" },
   { id: "asistencia", label: "Asistencia" },
   { id: "reagendar", label: "Reagendar" },
+  { id: "mensaje", label: "Mensaje" },
 ] as const;
 
 type Kind = (typeof KINDS)[number]["id"];
@@ -116,7 +120,8 @@ function usePropose() {
       emit({ type: "local.plans" });
       navigate("/planes", { state: { nuevo: plan.id } });
     } catch (cause) {
-      setError(errorMessage(cause));
+      // El servidor escribe con *negritas* de chat; el motivo se muestra igual, sin los asteriscos.
+      setError(errorMessage(cause).replace(/\*/g, ""));
       setBusy(false);
     }
   }
@@ -131,6 +136,17 @@ function FormError({ message }: { message: string | null }) {
   ) : null;
 }
 
+/** El selector nativo sigue el idioma del navegador; aquí queda claro cuándo será. */
+function WhenPreview({ day, time }: { day: string; time: string }) {
+  if (!day || !time) return null;
+  const text = formatDateTime(`${day}T${time}:00-06:00`);
+  return (
+    <p className="hint" aria-live="polite">
+      Quedará para el {text} (hora de CDMX).
+    </p>
+  );
+}
+
 export function Nuevo() {
   const api = useApi();
   const [params, setParams] = useSearchParams();
@@ -139,13 +155,16 @@ export function Nuevo() {
     (signal) =>
       unwrap(
         api.GET("/plans", {
-          params: { query: { status: "pending", limit: 1 } },
+          params: { query: { status: "pending", limit: 20 } },
           signal,
         }),
       ),
     [api],
   );
-  const hasPending = (pending.data?.items.length ?? 0) > 0;
+  // Un plan nuevo solo reemplaza al último de la operadora, no a los pedidos
+  // de pacientes (cada uno vive en su propio carril).
+  const hasPending =
+    pending.data?.items.some((p) => p.source !== "patient") ?? false;
 
   function pick(next: Kind) {
     const keep = new URLSearchParams();
@@ -175,10 +194,10 @@ export function Nuevo() {
           </button>
         ))}
       </div>
-      {hasPending && kind !== "reagendar" && (
+      {hasPending && (
         <p className="notice" role="status">
-          Ya tienes un plan por aprobar. Si preparas otro, reemplaza al
-          anterior.
+          Ya tienes un plan tuyo por aprobar. Si preparas otro, reemplaza al
+          anterior. Los pedidos de pacientes no se tocan.
         </p>
       )}
       {kind === "cobrar" || kind === "cita" ? (
@@ -187,8 +206,10 @@ export function Nuevo() {
         <RemindForm params={params} />
       ) : kind === "asistencia" ? (
         <AttendanceForm params={params} />
-      ) : (
+      ) : kind === "reagendar" ? (
         <RescheduleForm params={params} />
+      ) : (
+        <MessageForm params={params} />
       )}
     </section>
   );
@@ -392,6 +413,7 @@ function ChargeForm({
           )}
         </Field>
       </div>
+      <WhenPreview day={day} time={time} />
       <Field
         id={`${base}-deposit`}
         label="Anticipo ($, opcional)"
@@ -538,6 +560,7 @@ function RemindForm({ params }: { params: URLSearchParams }) {
           )}
         </Field>
       </div>
+      <WhenPreview day={day} time={time} />
       <FormError message={error} />
       <div className="row">
         <button
@@ -633,13 +656,10 @@ function AttendanceForm({ params }: { params: URLSearchParams }) {
   );
 }
 
-/**
- * POST /plans no tiene un paso para mover una cita. Se deja el mensaje escrito
- * y editable en el chat: el asistente propone el plan y aquí se aprueba.
- */
+/** Reagendar: `Mover <cita> | <fecha nueva>`; la operadora aprueba en Planes. */
 function RescheduleForm({ params }: { params: URLSearchParams }) {
   const base = useId();
-  const navigate = useNavigate();
+  const { propose, busy, error } = usePropose();
   const preselected = params.get("cobro");
   const charges = useRecentCharges(preselected);
   const [chargeId, setChargeId] = useState(preselected ?? "");
@@ -647,9 +667,7 @@ function RescheduleForm({ params }: { params: URLSearchParams }) {
   const [day, setDay] = useState(initial.day);
   const [time, setTime] = useState(initial.time);
   const [errors, setErrors] = useState<Errors>({});
-  const options = (charges.data ?? []).filter(
-    (c) => !["cancelled", "verified", "expired"].includes(c.status),
-  );
+  const options = (charges.data ?? []).filter(canMove);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -657,13 +675,19 @@ function RescheduleForm({ params }: { params: URLSearchParams }) {
     const charge = options.find((c) => c.id === chargeId);
     if (!charge) next.item = "Elige la cita que quieres mover.";
     if (!validDayTime(day, time)) next.day = "Revisa el día y la hora.";
+    else if (!isFuture(mxInstant(day, time)))
+      next.day = "La fecha nueva tiene que ser en el futuro.";
+    else if (
+      charge &&
+      Date.parse(mxInstant(day, time)) === Date.parse(charge.appointmentAt)
+    )
+      next.day = "Esa cita ya está en esa fecha y hora.";
     setErrors(next);
     if (Object.keys(next).length > 0 || !charge) {
       focusFirst(base, next, ["item", "day"]);
       return;
     }
-    const texto = `Reagenda la cita de ${charge.patient.alias} (${charge.id}) del ${formatDateTime(charge.appointmentAt)} al ${day} a las ${time} (hora de CDMX).`;
-    navigate(`/chat?${new URLSearchParams({ texto })}`);
+    void propose([moveStep(charge.id, mxInstant(day, time))]);
   }
 
   return (
@@ -673,10 +697,10 @@ function RescheduleForm({ params }: { params: URLSearchParams }) {
       noValidate
       aria-label="Reagendar"
     >
-      <p className="notice">
-        Reagendar todavía no se prepara con formulario: se lo pides al
-        asistente. Te dejo el mensaje escrito en el Chat para que lo revises y
-        lo mandes; él propone el plan y tú lo apruebas.
+      <p className="muted small">
+        Cambia solo la fecha y la hora de la cita. El cobro no se toca: si ya
+        pagó, sigue pagado. Si el paciente te escribió en las últimas 24 horas,
+        se le avisa por WhatsApp; si no, tendrás que avisarle tú.
       </p>
       {charges.loading ? (
         <Loading label="Cargando citas" />
@@ -689,7 +713,7 @@ function RescheduleForm({ params }: { params: URLSearchParams }) {
           onChange={setChargeId}
           error={errors.item}
           selectId={`${base}-item`}
-          empty="No hay citas abiertas para mover."
+          empty="No hay citas que se puedan mover."
         />
       )}
       <div className="grid-2">
@@ -714,13 +738,89 @@ function RescheduleForm({ params }: { params: URLSearchParams }) {
           )}
         </Field>
       </div>
+      <WhenPreview day={day} time={time} />
+      <FormError message={error} />
       <div className="row">
         <button
           className="btn primary"
           type="submit"
-          disabled={options.length === 0}
+          disabled={busy || options.length === 0}
         >
-          Escribirle al asistente
+          {busy ? "Preparando…" : "Preparar plan"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Mensaje a un paciente: `Mensaje <teléfono> | <texto>`. */
+function MessageForm({ params }: { params: URLSearchParams }) {
+  const base = useId();
+  const { propose, busy, error } = usePropose();
+  const { patient, setPatient, loading } = usePrefilledPatient(
+    params.get("paciente"),
+  );
+  const [text, setText] = useState("");
+  const [errors, setErrors] = useState<Errors>({});
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const next: Errors = {};
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (!patient) next.patient = "Elige a quién se lo mandas.";
+    else if (!patient.consent)
+      next.patient = "Ese paciente no ha dado permiso para escribirle.";
+    if (!clean) next.text = "Escribe el mensaje.";
+    else if (clean.length > MESSAGE_MAX)
+      next.text = `Máximo ${MESSAGE_MAX} letras.`;
+    else if (hasSeparators(clean))
+      next.text = "No uses «|» ni «;» en el mensaje.";
+    setErrors(next);
+    if (Object.keys(next).length > 0 || !patient) {
+      focusFirst(base, next, ["patient", "text"]);
+      return;
+    }
+    void propose([messageStep(patient.phone, clean)]);
+  }
+
+  if (loading) return <Loading label="Cargando paciente" />;
+
+  return (
+    <form
+      className="card form"
+      onSubmit={submit}
+      noValidate
+      aria-label="Mensaje a un paciente"
+    >
+      <p className="notice">
+        Solo se le puede escribir si el paciente te escribió en las últimas 24
+        horas. Si no, el plan no se prepara y te digo por qué.
+      </p>
+      <PatientPicker
+        value={patient}
+        onChange={setPatient}
+        error={errors.patient}
+        inputId={`${base}-patient`}
+      />
+      <Field
+        id={`${base}-text`}
+        label="Mensaje"
+        error={errors.text}
+        hint={`${text.replace(/\s+/g, " ").trim().length} de ${MESSAGE_MAX}. Sale tal cual, sin plantilla.`}
+      >
+        {(a11y) => (
+          <textarea
+            {...a11y}
+            rows={4}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        )}
+      </Field>
+      <FormError message={error} />
+      <div className="row">
+        <button className="btn primary" type="submit" disabled={busy}>
+          {busy ? "Preparando…" : "Preparar plan"}
         </button>
       </div>
     </form>

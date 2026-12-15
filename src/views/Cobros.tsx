@@ -10,6 +10,7 @@ import { errorMessage, unwrap, unwrapWithStatus } from "../api/client";
 import type { Charge, PaymentStatus } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
+import { AgentTag } from "../components/AgentAvatar";
 import {
   canCancel,
   Empty,
@@ -21,6 +22,7 @@ import {
   StatusBadge,
 } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
+import { AGENT_FOR_PAYMENT } from "../lib/agents";
 import {
   formatDate,
   formatDateTime,
@@ -30,6 +32,7 @@ import {
   shiftDay,
   todayMx,
 } from "../lib/format";
+import { canMove } from "../lib/planSteps";
 import { chargeClosed, pollUntil } from "../lib/settle";
 
 interface Filters {
@@ -330,7 +333,10 @@ export function CobroDetalle() {
             {c.status === "verified" && c.verifiedAt && (
               <>
                 <dt>Confirmado por el banco</dt>
-                <dd>{formatDateTime(c.verifiedAt)}</dd>
+                <dd>
+                  {formatDateTime(c.verifiedAt)}{" "}
+                  <AgentTag agent={AGENT_FOR_PAYMENT} />
+                </dd>
               </>
             )}
           </dl>
@@ -356,12 +362,20 @@ export function CobroDetalle() {
                   Marcar asistencia
                 </Link>
               )}
-              {c.status !== "cancelled" && c.status !== "verified" && (
+              {canMove(c) && (
                 <Link
                   className="btn"
                   to={`/nuevo?tipo=reagendar&cobro=${c.id}`}
                 >
                   Reagendar
+                </Link>
+              )}
+              {c.patient.id && (
+                <Link
+                  className="btn"
+                  to={`/nuevo?tipo=mensaje&paciente=${c.patient.id}`}
+                >
+                  Escribirle a {c.patient.alias}
                 </Link>
               )}
               {c.patient.id && (

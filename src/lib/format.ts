@@ -8,6 +8,11 @@ const money = new Intl.NumberFormat("es-MX", {
   minimumFractionDigits: 0,
 });
 
+/** «1 pago», «2 pagos»: sin paréntesis en los textos. */
+export function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 export function formatMoney(minor: number): string {
   return money.format(minor / 100);
 }

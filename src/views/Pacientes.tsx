@@ -12,7 +12,12 @@ import {
   PageHeader,
   StatusBadge,
 } from "../components/ui";
-import { formatDateTime, formatMoney, formatPhone } from "../lib/format";
+import {
+  formatDateTime,
+  formatMoney,
+  formatPhone,
+  plural,
+} from "../lib/format";
 import {
   ALIAS_MAX,
   IMPORT_MAX,
@@ -306,7 +311,9 @@ function ImportPatients({
 
   async function save() {
     if (toFix > 0)
-      return setError(`Corrige ${toFix} fila(s) antes de guardar.`);
+      return setError(
+        `Corrige ${plural(toFix, "fila", "filas")} antes de guardar.`,
+      );
     setBusy(true);
     setError(null);
     try {
@@ -322,7 +329,7 @@ function ImportPatients({
         }),
       );
       onSaved(
-        `Guardé ${result.saved} paciente(s)${result.skipped ? `; ${result.skipped} ya existían` : ""}.`,
+        `Guardé ${plural(result.saved, "paciente", "pacientes")}${result.skipped ? `; ${result.skipped} ya existían` : ""}.`,
       );
     } catch (cause) {
       setError(errorMessage(cause));
@@ -356,7 +363,7 @@ function ImportPatients({
       {rows.length > 0 && (
         <>
           <p className="hint" role="status">
-            {rows.length} paciente(s) detectados
+            {plural(rows.length, "paciente detectado", "pacientes detectados")}
             {toFix ? `, ${toFix} por corregir.` : ". Revisa antes de guardar."}
           </p>
           <label className="check">
@@ -484,6 +491,12 @@ export function PacienteDetalle() {
                 </Link>
                 <Link className="btn" to={`/nuevo?tipo=cita&paciente=${p.id}`}>
                   Nueva cita
+                </Link>
+                <Link
+                  className="btn"
+                  to={`/nuevo?tipo=mensaje&paciente=${p.id}`}
+                >
+                  Escribirle
                 </Link>
               </>
             )}

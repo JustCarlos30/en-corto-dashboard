@@ -79,7 +79,20 @@ export async function unwrapWithStatus<R extends Result>(
   };
 }
 
+/** 503 `unavailable`: el servidor no abrió sus datos; es pasajero (Retry-After). */
+export function isUnavailable(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    error.status === 503 &&
+    error.code === "unavailable"
+  );
+}
+
+export const UNAVAILABLE_TEXT =
+  "No disponible por ahora. No es algo que hiciste: suele resolverse en un minuto.";
+
 export function errorMessage(error: unknown): string {
+  if (isUnavailable(error)) return UNAVAILABLE_TEXT;
   if (error instanceof ApiError) return error.message;
   return "Algo falló. Intenta de nuevo.";
 }

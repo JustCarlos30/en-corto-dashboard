@@ -2,13 +2,18 @@
 // pero es donde la operadora decide cuáles le llegan a la app móvil.
 import type { NotificationPreferences, PushData } from "../api/types";
 
-export type PushPrefKey = "paymentVerified" | "planCreated" | "chatMessage";
+export type PushPrefKey =
+  | "paymentVerified"
+  | "planCreated"
+  | "chatMessage"
+  | "patientAlert";
 
 /** Cada tipo de `PushData` respeta su preferencia. */
 export const PREF_FOR_PUSH: Record<PushData["type"], PushPrefKey> = {
   "payment.verified": "paymentVerified",
   "plan.created": "planCreated",
   "chat.message": "chatMessage",
+  "patient.alert": "patientAlert",
 };
 
 /**
@@ -30,14 +35,20 @@ export const PUSH_PREFS: ReadonlyArray<{
   {
     key: "planCreated",
     type: "plan.created",
-    label: "Plan por aprobar",
-    help: "el asistente preparó algo",
+    label: "Algo por aprobar",
+    help: "tu equipo propuso algo",
   },
   {
     key: "chatMessage",
     type: "chat.message",
-    label: "Respuesta del asistente",
+    label: "Respuesta de En Corto",
     help: "mensaje nuevo en el chat",
+  },
+  {
+    key: "patientAlert",
+    type: "patient.alert",
+    label: "Avisos de pacientes",
+    help: "cobro enviado, mensaje o cambio de cita pedidos por un paciente",
   },
 ];
 
@@ -47,6 +58,7 @@ export const PREF_DEFAULTS: Required<NotificationPreferences> = {
   planCreated: true,
   chatMessage: true,
   chargeUpdated: false,
+  patientAlert: true,
 };
 
 export function withPrefDefaults(

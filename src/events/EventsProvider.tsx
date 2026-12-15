@@ -13,7 +13,6 @@ import { openEventStream, type StreamStatus } from "../api/sse";
 import type { AppEvent, AppEventType } from "../api/types";
 import { useRuntime } from "../app/context";
 import { useToast } from "../app/toasts";
-import { formatMoney } from "../lib/format";
 
 /** `reset` = recarga todo; `local.plans` = la propia app cambió planes. */
 export type LiveSignal = AppEvent | { type: "reset" } | { type: "local.plans" };
@@ -77,12 +76,12 @@ export function EventsProvider({ children }: { children: ReactNode }) {
       },
       onEvent: (event) => {
         saveCursor(event.id);
-        if (event.type === "payment.verified" && "verifiedAt" in event.data) {
-          toast(
-            `¡Ya cayó! ${event.data.alias} pagó ${formatMoney(event.data.amountMinor)}.`,
-            "ok",
-          );
-        } else if (event.type === "plan.created") {
+        // «¡Ya cayó!» lo pinta YaCayo (con El Banco y el «Van X de Y»).
+        // En el chat la propuesta ya aparece en la conversación.
+        if (
+          event.type === "plan.created" &&
+          !/\/chat\/?$/.test(window.location.pathname)
+        ) {
           toast("Hay un plan nuevo para aprobar.", "info");
         }
         api.emit(event);

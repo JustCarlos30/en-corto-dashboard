@@ -7,11 +7,11 @@
   --line-2: #3a3e2f;
   --ink: #f2f3ec;
   --ink-2: #a9ac9e;
-  --ink-3: #7d8072;
+  --ink-3: #8c8f80;
   --accent: #c8f135;
   --accent-ink: #0e0f0c;
   --wa-out: #005c4b;
-  --wa-in: #1f2c22;
+  --wa-in: #202c33;
   --warn: #e9c46a;
   --bad: #ff8a7a;
   --display: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
@@ -263,10 +263,16 @@ small.error {
     margin-inline: calc(var(--gutter) * -1);
     overflow-x: auto;
     scrollbar-width: none;
+    /* El borde derecho se desvanece: hay más secciones al deslizar. */
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 2.25rem),
+      transparent
+    );
   }
   .side nav ul {
     display: flex;
-    padding-inline: var(--gutter);
+    padding-inline: var(--gutter) 3rem;
   }
   .side nav a {
     padding: 0.7rem 0.75rem;
@@ -398,7 +404,7 @@ small.error {
   gap: 0.4rem;
   min-height: 2.5rem;
   padding: 0.45rem 1rem;
-  border-radius: var(--r-control);
+  border-radius: 999px;
   border: 1px solid var(--line-2);
   background: var(--surface-2);
   font-weight: 600;
@@ -752,9 +758,7 @@ a.list-row:hover {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  max-height: min(60svh, 40rem);
   min-height: 14rem;
-  overflow-y: auto;
   padding: 1rem;
   border: 1px solid var(--line);
   border-radius: var(--r-surface);
@@ -768,12 +772,14 @@ a.list-row:hover {
 }
 .bubble.in {
   align-self: flex-start;
-  background: var(--wa-in);
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
   border-top-left-radius: 0.2rem;
 }
 .bubble.out {
   align-self: flex-end;
-  background: var(--wa-out);
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
   border-top-right-radius: 0.2rem;
 }
 .bubble .meta {
@@ -793,6 +799,25 @@ a.list-row:hover {
   gap: 0.5rem;
   align-items: flex-end;
   margin-top: 0.75rem;
+  /* Se queda a la vista aunque la conversación sea larga. */
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 0.6rem 0 0.75rem;
+  background: var(--bg);
+}
+.chat-end {
+  scroll-margin-bottom: 6.5rem;
+}
+.bubble.in:has(.bubble-plan) {
+  max-width: min(40rem, 100%);
+  width: 100%;
+}
+.bubble-plan {
+  margin-top: 0.5rem;
+}
+.bubble-plan .plan {
+  margin: 0;
 }
 .composer textarea {
   flex: 1;
@@ -1016,4 +1041,183 @@ tr.invalid input:not([type="checkbox"]) {
 }
 .actions .row {
   margin-top: 0.25rem;
+}
+
+/* ---------- Equipo de agentes */
+.agent-avatar {
+  flex: none;
+  display: block;
+  overflow: visible;
+}
+.agent-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.5rem 0.1rem 0.25rem;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.step-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+.step-result {
+  font-size: 0.85rem;
+}
+.step-result.warn {
+  padding: 0.35rem 0.6rem;
+  border-left: 3px solid var(--warn);
+  background: var(--surface-2);
+  border-radius: 0.3rem;
+  color: var(--ink);
+}
+.bubble-from {
+  margin: 0 0 0.3rem;
+}
+.team {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.team-card {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.team-card h3 {
+  font: 600 1.1rem / 1.2 var(--display);
+  margin-bottom: 0.25rem;
+}
+.team-card p + p {
+  margin-top: 0.4rem;
+  color: var(--ink-2);
+}
+
+/* ---------- Avisos de pacientes */
+.alerts {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0.5rem 0 1.5rem;
+  list-style: none;
+}
+.alert {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+.alert > div:first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.alert.warn {
+  border-left-color: var(--warn);
+}
+.alert.ok {
+  border-left-color: var(--accent);
+}
+.alert.info {
+  border-left-color: var(--line-2);
+}
+
+/* ---------- «¡Ya cayó!» */
+.ya-cayo-stack {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 30;
+  display: grid;
+  gap: 0.5rem;
+  width: min(26rem, calc(100vw - 2rem));
+}
+/* Los avisos breves suben para no taparse con «¡Ya cayó!». */
+body:has(.ya-cayo-stack) .toasts {
+  bottom: 12rem;
+}
+.ya-cayo {
+  display: flex;
+  gap: 0.8rem;
+  align-items: flex-start;
+  padding: 0.9rem 1rem;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line));
+  border-left: 4px solid var(--accent);
+  border-radius: var(--r-surface);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.4);
+}
+.ya-cayo-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+.ya-cayo-title {
+  font: 600 1.35rem / 1.1 var(--display);
+  letter-spacing: -0.01em;
+  color: var(--accent);
+}
+.ya-cayo-by {
+  margin-left: 0.35rem;
+  vertical-align: 0.15em;
+}
+.ya-cayo-tally {
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ya-cayo {
+    animation: ya-cayo-in 0.35s ease-out;
+  }
+}
+@keyframes ya-cayo-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+@media (max-width: 52rem) {
+  .ya-cayo-stack {
+    left: 1rem;
+    width: auto;
+  }
+}
+
+/* ---------- Estados tranquilos y tarjetas de cuenta */
+.calm-state {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 1.1rem 1.25rem;
+  color: var(--ink);
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-surface);
+  background: var(--surface);
+}
+.bank-status {
+  margin: 0.25rem 0 0.75rem;
+}
+.setup-end {
+  margin-top: 1.25rem;
+}
+
+.first-steps {
+  display: grid;
+  gap: 0.4rem;
+  padding-left: 1.2rem;
+  text-align: left;
 }
