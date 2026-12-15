@@ -14,6 +14,7 @@ import {
   canCancel,
   Empty,
   ErrorState,
+  isUnpaid,
   Loading,
   PageHeader,
   STATUS_OPTIONS,
@@ -339,6 +340,40 @@ export function CobroDetalle() {
               confirma.
             </p>
           )}
+          <section className="actions" aria-label="Acciones de esta cita">
+            <h2 className="section-title">Acciones</h2>
+            <div className="row wrap">
+              {isUnpaid(c.status) && (
+                <Link className="btn" to={`/nuevo?tipo=recordar&cobro=${c.id}`}>
+                  Mandar recordatorio
+                </Link>
+              )}
+              {c.attendance === "scheduled" && (
+                <Link
+                  className="btn"
+                  to={`/nuevo?tipo=asistencia&cobro=${c.id}`}
+                >
+                  Marcar asistencia
+                </Link>
+              )}
+              {c.status !== "cancelled" && c.status !== "verified" && (
+                <Link
+                  className="btn"
+                  to={`/nuevo?tipo=reagendar&cobro=${c.id}`}
+                >
+                  Reagendar
+                </Link>
+              )}
+              {c.patient.id && (
+                <Link
+                  className="btn"
+                  to={`/nuevo?tipo=cita&paciente=${c.patient.id}`}
+                >
+                  Nueva cita con {c.patient.alias}
+                </Link>
+              )}
+            </div>
+          </section>
           {queued ? (
             <p className="notice" role="status">
               Cancelando… el cobro se actualiza en cuanto termine.

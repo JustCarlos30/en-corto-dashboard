@@ -46,17 +46,18 @@ Para publicar a mano: `bash scripts/aws/assert-temporary-credentials.sh` (rechaz
 
 ## Vistas
 
-- **Hoy**: agenda del día, «Van X de Y · $ confirmado» y plan pendiente. En vivo por `/v1/events`.
+- **Hoy**: agenda del día con «Día anterior», «Siguiente», «Hoy» y selector de fecha; «Van X de Y · $ confirmado» del día elegido y plan pendiente. En vivo por `/v1/events`.
+- **Nuevo**: formularios para Cobrar, Nueva cita, Recordatorio y Asistencia. Arman los pasos de `POST /plans` (mismo formato que el asistente) y llevan a Planes a aprobar; nunca crean un cobro directo. Reagendar no lo expresa `POST /plans`: deja el mensaje escrito en el Chat. También se llega desde el detalle de una cita, de un paciente y desde Hoy.
 - **Planes**: pasos del plan; aprobar todo, aprobar seleccionados o rechazar; vencimiento.
 - **Chat**: historial con el asistente (WhatsApp y dashboard) y envío; la respuesta llega por eventos.
 - **Cobros**: filtros por fechas y estado, detalle y cancelación.
 - **Pagos**: solo pagos verificados por el banco, con enlace al CEP de Banxico.
-- **Pacientes**: búsqueda, detalle con historial, alta y lista pegada (mismas reglas que el panel: 200 por lote).
+- **Pacientes**: búsqueda, «Cargar más», detalle con historial y acciones (Cobrar, Nueva cita), alta y lista pegada (mismas reglas que el panel: 200 por lote).
 - **Ajustes**: perfil, cuenta bancaria y su estado, Google Calendar, avisos, sesiones, memoria y salir.
 
 Reglas que la interfaz respeta:
 
-- Nada que mueva dinero o le escriba a un paciente sale sin aprobar un plan. El dashboard solo propone (chat) y aprueba lo que la operadora marca.
+- Nada que mueva dinero o le escriba a un paciente sale sin aprobar un plan. El dashboard solo propone (chat o formularios de «Nuevo») y aprueba lo que la operadora marca.
 - «¡Ya cayó!» solo aparece si la API dice `verified` o llega `payment.verified`.
 - Teléfonos de pacientes y CLABE se muestran como los entrega la API (`•••• 1234`).
 

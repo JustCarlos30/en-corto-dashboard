@@ -1,9 +1,10 @@
 import { useCallback } from "react";
-import { NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
 import { useMe } from "../auth/AuthProvider";
 import { useEvents, useLive } from "../events/EventsProvider";
 import { useApi, useRuntime } from "./context";
+import { usePageTitle } from "./usePageTitle";
 import { useResource } from "./useResource";
 
 const NAV = [
@@ -15,6 +16,23 @@ const NAV = [
   { to: "/pacientes", label: "Pacientes" },
   { to: "/ajustes", label: "Ajustes" },
 ];
+
+/** Título de la pestaña según la ruta (la más específica primero). */
+const TITLES: Array<[RegExp, string]> = [
+  [/^\/nuevo/, "Nuevo"],
+  [/^\/planes/, "Planes"],
+  [/^\/chat/, "Chat"],
+  [/^\/cobros\/.+/, "Cobro"],
+  [/^\/cobros/, "Cobros"],
+  [/^\/pagos/, "Pagos"],
+  [/^\/pacientes\/.+/, "Paciente"],
+  [/^\/pacientes/, "Pacientes"],
+  [/^\/ajustes/, "Ajustes"],
+];
+
+export function titleFor(pathname: string): string {
+  return TITLES.find(([pattern]) => pattern.test(pathname))?.[1] ?? "Hoy";
+}
 
 const LIVE_LABEL = {
   connecting: "Conectando",
@@ -28,6 +46,7 @@ export function Layout() {
   const api = useApi();
   const { mock } = useRuntime();
   const { status } = useEvents();
+  usePageTitle(titleFor(useLocation().pathname));
   const pending = useResource(
     (signal) =>
       unwrap(
@@ -58,6 +77,9 @@ export function Layout() {
           </span>
         </div>
         <p className="clinic">{me.profile?.clinic ?? "En Corto"}</p>
+        <Link to="/nuevo" className="btn primary new-action">
+          Nuevo
+        </Link>
         <nav aria-label="Secciones">
           <ul>
             {NAV.map((item) => (

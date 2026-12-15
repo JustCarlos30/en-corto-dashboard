@@ -46,6 +46,7 @@ function cookieRuntime(mock = false): {
       base,
       mock,
       cookieCapable: !mock,
+      endCookieSession: async () => {},
       onAuthLost: () => () => {},
     },
   };

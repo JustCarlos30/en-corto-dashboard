@@ -10,6 +10,7 @@ import { Ajustes } from "./views/Ajustes";
 import { Chat } from "./views/Chat";
 import { CobroDetalle, Cobros } from "./views/Cobros";
 import { Hoy } from "./views/Hoy";
+import { Nuevo } from "./views/Nuevo";
 import { PacienteDetalle, Pacientes } from "./views/Pacientes";
 import { Pagos } from "./views/Pagos";
 import { Planes } from "./views/Planes";
@@ -45,6 +46,7 @@ export function App() {
           <Routes>
             <Route element={<Layout />}>
               <Route index element={<Hoy />} />
+              <Route path="nuevo" element={<Nuevo />} />
               <Route path="planes" element={<Planes />} />
               <Route path="chat" element={<Chat />} />
               <Route path="cobros" element={<Cobros />} />

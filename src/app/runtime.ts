@@ -6,7 +6,8 @@ import {
   createAuthClient,
 } from "../api/authFetch";
 import { type Api, createApi } from "../api/client";
-import { API_MOCK, apiBase, sameOriginApi } from "../api/config";
+import { API_MOCK, apiBase, apiOrigin, sameOriginApi } from "../api/config";
+import { createCookieLogout } from "../api/cookieSession";
 import { TokenStore } from "../api/tokens";
 
 export interface Runtime {
@@ -17,6 +18,8 @@ export interface Runtime {
   mock: boolean;
   /** Se puede intentar la cookie del panel (dashboard en el origen del api). */
   cookieCapable: boolean;
+  /** Termina la sesión del panel (cookie) en el servidor, que es quien la borra. */
+  endCookieSession: () => Promise<void>;
   onAuthLost: (listener: (reason: AuthLostReason) => void) => () => void;
 }
 
@@ -46,6 +49,7 @@ export async function createRuntime(): Promise<Runtime> {
     base,
     mock: API_MOCK,
     cookieCapable,
+    endCookieSession: createCookieLogout(apiOrigin(), transport),
     onAuthLost: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

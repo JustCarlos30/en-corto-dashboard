@@ -2,6 +2,7 @@
 // el backend: mismas rutas, códigos y formas, incluido /events por SSE. Sirve
 // para trabajar sin backend; no es la fuente de las reglas.
 import { checkClabe } from "../../lib/clabe";
+import { formatDateTime } from "../../lib/format";
 import { normPhone } from "../../lib/patients";
 import type {
   AppEvent,
@@ -23,6 +24,12 @@ import {
   type SeedState,
   seed,
 } from "./seed";
+import { type DraftEntry, parseStep, type StepOp } from "./steps";
+
+/** Lo que el simulador recuerda de un paso para ejecutarlo al aprobar. */
+type RunOp =
+  | { kind: "charge"; entry: DraftEntry; patientId: string }
+  | Exclude<StepOp, { kind: "drafts" }>;
 
 interface MockSession {
   id: string;
@@ -123,6 +130,9 @@ export function createMockBackend(options: MockOptions = {}) {
   const accessTtl = options.accessTtlMs ?? ACCESS_TTL;
   const workerMs = options.workerMs ?? 0;
   const approving = new Set<string>();
+  const stepOps = new WeakMap<PlanStep, RunOp>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let cookieLogouts = 0;
   const state: SeedState = seed(new Date(now()));
   const sessions: MockSession[] = [];
   const usedRefresh = new Map<string, string>(); // refresh viejo → familia
@@ -269,7 +279,7 @@ export function createMockBackend(options: MockOptions = {}) {
   }
 
   function proposePlan(
-    steps: Array<Pick<PlanStep, "kind" | "summary">>,
+    steps: Array<Pick<PlanStep, "kind" | "summary"> & { op?: RunOp }>,
     source: Plan["source"],
   ): Plan {
     for (const old of state.plans)
@@ -280,7 +290,11 @@ export function createMockBackend(options: MockOptions = {}) {
       source,
       createdAt: iso(),
       expiresAt: new Date(now() + 30 * 60_000).toISOString(),
-      steps: steps.map((s, i) => ({ ...s, n: i + 1, state: "pending" })),
+      steps: steps.map(({ op, ...s }, i) => {
+        const step: PlanStep = { ...s, n: i + 1, state: "pending" };
+        if (op) stepOps.set(step, op);
+        return step;
+      }),
     };
     state.plans.unshift(plan);
     publish("plan.created", {
@@ -291,7 +305,105 @@ export function createMockBackend(options: MockOptions = {}) {
     return plan;
   }
 
+  /** El «banco» del simulador: el cobro nuevo pasa a pendiente y luego cae. */
+  function simulatePayment(charge: Charge): void {
+    if (payEveryMs <= 0) return;
+    const later = (ms: number, fn: () => void) => {
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        fn();
+      }, ms);
+      timers.add(timer);
+    };
+    const toPending = Math.min(1500, payEveryMs);
+    later(toPending, () => {
+      if (charge.status === "offered") setStatus(charge, "pending");
+    });
+    later(toPending + Math.min(payEveryMs, 5000), () => {
+      if (charge.status === "pending") setStatus(charge, "verified");
+    });
+  }
+
+  function runPlannedStep(step: PlanStep, op: RunOp): void {
+    if (op.kind === "charge") {
+      const patient = state.patients.find((p) => p.id === op.patientId);
+      if (!patient) {
+        step.state = "failed";
+        step.result = "Ese paciente ya no está en tu lista.";
+        return;
+      }
+      const charge: Charge = {
+        id: nextId("cob"),
+        patient: {
+          id: patient.id,
+          alias: patient.alias,
+          phoneLast4: patient.phone.slice(-4),
+        },
+        amountMinor: op.entry.amountMinor,
+        totalMinor: op.entry.amountMinor,
+        ...(op.entry.depositMinor
+          ? { depositMinor: op.entry.depositMinor }
+          : {}),
+        concept: op.entry.concept,
+        appointmentAt: op.entry.appointmentAt,
+        status: "offered",
+        attendance: "scheduled",
+        payMethod: "push",
+        createdAt: iso(),
+        approvedAt: iso(),
+        expiresAt: new Date(now() + 86_400_000).toISOString(),
+      };
+      state.charges.push(charge);
+      publish("charge.updated", {
+        chargeId: charge.id,
+        status: charge.status,
+      });
+      simulatePayment(charge);
+      step.state = "done";
+      step.result = "Cobro enviado. Te aviso cuando el banco confirme.";
+    } else if (op.kind === "remind") {
+      const charge = chargeById(op.id);
+      step.state = charge ? "done" : "failed";
+      step.result = charge
+        ? `Listo, le recordaré a ${charge.patient.alias} ${formatDateTime(op.at)}.`
+        : "Ya no encuentro esa cita.";
+    } else if (op.kind === "attendance") {
+      const charge = chargeById(op.id);
+      if (!charge) {
+        step.state = "failed";
+        step.result = "Ya no encuentro esa cita.";
+        return;
+      }
+      charge.attendance = op.value;
+      publish("charge.updated", {
+        chargeId: charge.id,
+        status: charge.status,
+      });
+      step.state = "done";
+      step.result = "Anotado.";
+    } else if (op.kind === "event") {
+      step.state = "done";
+      step.result = "Agregado a tu calendario.";
+    } else {
+      if (!state.patients.some((p) => p.phone === op.phone))
+        state.patients.push({
+          id: patientId(++ids),
+          alias: op.alias,
+          phone: op.phone,
+          consent: op.consent,
+          reminders: op.consent,
+        });
+      step.state = "done";
+      step.result = "Paciente guardado.";
+    }
+  }
+
   function runStep(step: PlanStep): void {
+    const planned = stepOps.get(step);
+    if (planned) {
+      runPlannedStep(step, planned);
+      return;
+    }
     step.state = "done";
     if (step.kind === "remind") {
       const who =
@@ -469,6 +581,17 @@ export function createMockBackend(options: MockOptions = {}) {
       status: 200,
       headers: { "content-type": "text/event-stream" },
     });
+  }
+
+  function findPatients(query: string) {
+    const fold = (v: string) =>
+      v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+    const digits = query.replace(/\D/g, "").slice(-10);
+    return state.patients.filter(
+      (p) =>
+        (digits.length === 10 && p.phone === digits) ||
+        fold(p.alias) === fold(query),
+    );
   }
 
   const routes: Array<
@@ -782,21 +905,110 @@ export function createMockBackend(options: MockOptions = {}) {
       "POST",
       /^\/plans$/,
       async ({ body }) => {
-        const steps = (await body()).steps;
-        if (!Array.isArray(steps) || steps.length === 0 || steps.length > 20) {
+        const raw = (await body()).steps;
+        if (
+          !Array.isArray(raw) ||
+          raw.length === 0 ||
+          raw.length > 20 ||
+          raw.some((x) => typeof x !== "string" || x.length > 300)
+        ) {
           return fail(
-            422,
-            "unprocessable",
-            "El plan necesita de 1 a 20 pasos.",
+            400,
+            "bad_request",
+            "steps: de 1 a 20 textos de hasta 300 caracteres.",
           );
         }
-        return json(
-          201,
-          proposePlan(
-            steps.map((s) => ({ kind: "charge" as const, summary: String(s) })),
-            "app",
-          ),
-        );
+        const proposed: Array<
+          Pick<PlanStep, "kind" | "summary"> & { op?: RunOp }
+        > = [];
+        for (const [index, text] of (raw as string[]).entries()) {
+          const op = parseStep(text);
+          if (!op)
+            return fail(
+              422,
+              "unprocessable",
+              `Paso ${index + 1}: formato inválido o paso no permitido.`,
+            );
+          if (op.kind === "drafts") {
+            for (const entry of op.entries) {
+              const found = findPatients(entry.query);
+              const patient = found.length === 1 ? found[0] : undefined;
+              if (!patient)
+                return fail(
+                  422,
+                  "unprocessable",
+                  `No hay coincidencia única para ${entry.query}. Usa el teléfono de 10 dígitos; no se crearon cobros.`,
+                );
+              if (!patient.consent)
+                return fail(
+                  422,
+                  "unprocessable",
+                  "Falta consentimiento del paciente. No se crearon cobros.",
+                );
+              proposed.push({
+                kind: "chargeNew",
+                summary: `💸 *$${(entry.amountMinor / 100).toFixed(2)}* a *${patient.alias}* · ${formatDateTime(entry.appointmentAt)} · ${entry.concept}`,
+                op: { kind: "charge", entry, patientId: patient.id },
+              });
+            }
+          } else if (op.kind === "remind") {
+            const charge = chargeById(op.id);
+            if (!charge)
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: no encuentro esa cita.`,
+              );
+            if (Date.parse(op.at) <= now())
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: la fecha del recordatorio ya pasó.`,
+              );
+            proposed.push({
+              kind: "remind",
+              summary: `⏰ Recordarle a ${charge.patient.alias} su pago · ${formatDateTime(op.at)}`,
+              op,
+            });
+          } else if (op.kind === "attendance") {
+            const charge = chargeById(op.id);
+            if (!charge)
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: no encuentro esa cita.`,
+              );
+            const verb = {
+              attended: "asistió",
+              missed: "faltó",
+              cancelled: "canceló",
+            }[op.value];
+            proposed.push({
+              kind: "attendance",
+              summary: `📋 ${charge.patient.alias} ${verb}`,
+              op,
+            });
+          } else if (op.kind === "event") {
+            if (!state.connections.some((c) => c.state === "active"))
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: no hay un calendario conectado.`,
+              );
+            proposed.push({
+              kind: "event",
+              summary: `📅 Agendar *${op.title}* · ${formatDateTime(op.start)}`,
+              op,
+            });
+          } else {
+            proposed.push({
+              kind: "patient",
+              summary: `👤 Alta de *${op.alias}*`,
+              op,
+            });
+          }
+        }
+        return json(201, proposePlan(proposed, "app"));
       },
       "operator",
     ],
@@ -1128,8 +1340,14 @@ export function createMockBackend(options: MockOptions = {}) {
 
   async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith("/v1/"))
+    if (!url.pathname.startsWith("/v1/")) {
+      // El panel (cookie) cierra sesión fuera de /v1 y responde 200.
+      if (req.method === "POST" && url.pathname === "/auth/logout") {
+        cookieLogouts += 1;
+        return json(200, { status: "logged_out" });
+      }
       return fail(404, "not_found", "Ruta desconocida.");
+    }
     const path = url.pathname.slice(3);
     for (const [method, pattern, handler, access] of routes) {
       const match = path.match(pattern);
@@ -1174,9 +1392,13 @@ export function createMockBackend(options: MockOptions = {}) {
     publish,
     /** Para pruebas: los eventos publicados (lo que llega por /events). */
     events: () => events.map((e) => ({ type: e.type, data: e.data })),
+    /** Para pruebas: cuántas veces se cerró la sesión del panel (cookie). */
+    cookieLogouts: () => cookieLogouts,
     stop: () => {
       if (payTimer) clearInterval(payTimer);
       payTimer = null;
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
     },
   };
 }

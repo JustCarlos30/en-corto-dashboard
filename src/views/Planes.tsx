@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
 import type { Plan, PlanStep } from "../api/types";
 import { useApi } from "../app/context";
@@ -47,7 +48,8 @@ function StepBody({ step }: { step: PlanStep }) {
         {step.n}. {KIND[step.kind]}
         {step.state !== "pending" && ` · ${STEP_STATE[step.state]}`}
       </span>
-      <span>{step.summary}</span>
+      {/* El servidor escribe el resumen con *negritas* de chat. */}
+      <span>{step.summary.replace(/\*/g, "")}</span>
       {step.result && <span className="muted small">{step.result}</span>}
     </span>
   );
@@ -222,6 +224,9 @@ export function PlanCard({
 export function Planes() {
   const api = useApi();
   const { emit } = useEvents();
+  const justProposed = Boolean(
+    (useLocation().state as { nuevo?: string } | null)?.nuevo,
+  );
   const [tab, setTab] = useState<"pending" | "history">("pending");
   const [finished, setFinished] = useState<Plan | null>(null);
   const plans = useResource(
@@ -339,6 +344,11 @@ export function Planes() {
         </button>
       </div>
 
+      {justProposed && tab === "pending" && !finished && (
+        <p className="notice" role="status">
+          Plan listo. Revisa los pasos y apruébalo: no se manda nada sin tu sí.
+        </p>
+      )}
       {finished && tab === "pending" && (
         <div className="card result" role="status">
           <p className="strong">Plan aprobado</p>
@@ -366,7 +376,7 @@ export function Planes() {
           }
         >
           {tab === "pending" &&
-            "Cuando le pidas algo al asistente, el plan llega aquí antes de hacer nada."}
+            "Cuando le pidas algo al asistente o prepares algo con «Nuevo», el plan llega aquí antes de hacer nada."}
         </Empty>
       ) : (
         <div className="stack">

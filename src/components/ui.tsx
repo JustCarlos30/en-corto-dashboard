@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api/client";
 import type { PaymentStatus } from "../api/types";
 
@@ -85,6 +85,87 @@ export function StatusBadge({ status }: { status: PaymentStatus }) {
   return <span className={`badge ${tone}`}>{label}</span>;
 }
 
+/** Falta el pago: se le puede mandar un recordatorio. */
+export function isUnpaid(status: PaymentStatus): boolean {
+  return status === "offered" || status === "pending" || status === "unknown";
+}
+
 export function canCancel(status: PaymentStatus): boolean {
   return ["draft", "offered", "sending", "pending", "unknown"].includes(status);
+}
+
+/**
+ * Acción destructiva con un paso de confirmación en el mismo lugar: el primer
+ * clic pregunta, el foco pasa a «Sí» y «No» lo devuelve al botón de origen.
+ */
+export function ConfirmAction({
+  label,
+  prompt,
+  confirmLabel,
+  busyLabel,
+  onConfirm,
+  className = "btn ghost",
+}: {
+  label: string;
+  prompt: string;
+  confirmLabel: string;
+  busyLabel: string;
+  onConfirm: () => Promise<void> | void;
+  className?: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const yes = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wasAsking = useRef(false);
+
+  useEffect(() => {
+    if (asking) yes.current?.focus();
+    else if (wasAsking.current) trigger.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
+
+  async function confirm() {
+    setBusy(true);
+    try {
+      await onConfirm();
+    } finally {
+      setBusy(false);
+      setAsking(false);
+    }
+  }
+
+  if (!asking)
+    return (
+      <button
+        ref={trigger}
+        className={className}
+        type="button"
+        onClick={() => setAsking(true)}
+      >
+        {label}
+      </button>
+    );
+  return (
+    <div className="confirm-inline" role="group" aria-label={prompt}>
+      <span className="small">{prompt}</span>
+      <button
+        ref={yes}
+        className="btn danger small"
+        type="button"
+        disabled={busy}
+        onClick={confirm}
+      >
+        {busy ? busyLabel : confirmLabel}
+      </button>
+      <button
+        className="btn ghost small"
+        type="button"
+        disabled={busy}
+        onClick={() => setAsking(false)}
+      >
+        No
+      </button>
+    </div>
+  );
 }

@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
 import type { ChatMessage } from "../api/types";
 import { useApi } from "../app/context";
@@ -23,7 +23,9 @@ function newClientId(): string {
 
 export function Chat() {
   const api = useApi();
-  const [text, setText] = useState("");
+  // «Reagendar» deja el mensaje escrito en `?texto=`; se puede editar antes de mandar.
+  const [params] = useSearchParams();
+  const [text, setText] = useState(() => params.get("texto") ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [optimistic, setOptimistic] = useState<ChatMessage[]>([]);
@@ -92,8 +94,8 @@ export function Chat() {
     <section className="chat">
       <PageHeader title="Chat" />
       <p className="muted lead">
-        El mismo asistente de WhatsApp. Si propone hacer algo, te deja un plan
-        para aprobar.
+        Pídele cosas al asistente. Si propone hacer algo, te deja un plan para
+        aprobar. Para cobrar, agendar o recordar también puedes usar «Nuevo».
       </p>
       <div
         className="chat-log"

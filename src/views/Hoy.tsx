@@ -7,6 +7,7 @@ import { useResource } from "../app/useResource";
 import {
   Empty,
   ErrorState,
+  isUnpaid,
   Loading,
   PageHeader,
   StatusBadge,
@@ -17,6 +18,7 @@ import {
   formatMoney,
   formatTime,
   maskedPhone,
+  shiftDay,
   todayMx,
 } from "../lib/format";
 
@@ -36,13 +38,22 @@ export function daySummary(items: Charge[]) {
 
 export function Hoy() {
   const api = useApi();
-  const [day, setDay] = useState(() => todayMx());
+  const [today, setToday] = useState(() => todayMx());
+  // null = sigue a «hoy»: si la pestaña queda abierta pasada la medianoche,
+  // cambia de día sola. Con un día elegido a mano se queda ahí.
+  const [picked, setPicked] = useState<string | null>(null);
+  const day = picked ?? today;
+  const isToday = day === today;
 
-  // Si la pestaña queda abierta pasada la medianoche, cambia de día.
   useEffect(() => {
-    const timer = setInterval(() => setDay(todayMx()), 60_000);
+    const timer = setInterval(() => setToday(todayMx()), 60_000);
     return () => clearInterval(timer);
   }, []);
+
+  function goTo(next: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(next)) return;
+    setPicked(next === today ? null : next);
+  }
 
   const agenda = useResource(
     (signal) =>
@@ -73,12 +84,49 @@ export function Hoy() {
 
   return (
     <section aria-labelledby="t-hoy">
-      <PageHeader title="Hoy">
-        <span className="muted">{formatDate(day)}</span>
+      <PageHeader title={isToday ? "Hoy" : formatDate(day)}>
+        {isToday && <span className="muted">{formatDate(day)}</span>}
+        <Link to="/nuevo" className="btn primary">
+          Nuevo
+        </Link>
       </PageHeader>
       <h2 id="t-hoy" className="sr-only">
-        Agenda de hoy
+        {isToday ? "Agenda de hoy" : `Agenda del ${formatDate(day)}`}
       </h2>
+      <div className="day-nav" role="group" aria-label="Cambiar de día">
+        <button
+          className="btn"
+          type="button"
+          aria-label="Día anterior"
+          onClick={() => goTo(shiftDay(day, -1))}
+        >
+          ← Anterior
+        </button>
+        <button
+          className="btn"
+          type="button"
+          disabled={isToday}
+          onClick={() => setPicked(null)}
+        >
+          Hoy
+        </button>
+        <button
+          className="btn"
+          type="button"
+          aria-label="Día siguiente"
+          onClick={() => goTo(shiftDay(day, 1))}
+        >
+          Siguiente →
+        </button>
+        <label className="day-pick">
+          <span className="sr-only">Ir a un día</span>
+          <input
+            type="date"
+            value={day}
+            onChange={(e) => goTo(e.target.value)}
+          />
+        </label>
+      </div>
 
       {summary && (
         <div className="tally" aria-live="polite">
@@ -117,13 +165,20 @@ export function Hoy() {
       ) : agenda.error && !agenda.data ? (
         <ErrorState error={agenda.error} onRetry={agenda.reload} />
       ) : agenda.data && agenda.data.items.length === 0 ? (
-        <Empty title="Hoy no hay citas.">
-          Cuando cobres una cita de hoy aparecerá aquí.
+        <Empty title={isToday ? "Hoy no hay citas." : "No hay citas ese día."}>
+          Cuando agendes una cita{isToday ? " de hoy" : ""} aparecerá aquí.{" "}
+          <Link to="/nuevo?tipo=cita">Nueva cita</Link>
         </Empty>
       ) : (
-        <ul className="list" aria-label="Citas de hoy">
+        <ul
+          className="list"
+          aria-label={isToday ? "Citas de hoy" : `Citas del ${formatDate(day)}`}
+        >
           {agenda.data?.items.map((c) => (
-            <li key={c.id}>
+            <li
+              key={c.id}
+              className={isUnpaid(c.status) ? "with-action" : undefined}
+            >
               <Link to={`/cobros/${c.id}`} className="list-row">
                 <span className="time">{formatTime(c.appointmentAt)}</span>
                 <span className="who">
@@ -135,6 +190,15 @@ export function Hoy() {
                 <span className="amount">{formatMoney(c.amountMinor)}</span>
                 <StatusBadge status={c.status} />
               </Link>
+              {isUnpaid(c.status) && (
+                <Link
+                  to={`/nuevo?tipo=recordar&cobro=${c.id}`}
+                  className="btn small"
+                  aria-label={`Recordar el pago a ${c.patient.alias}`}
+                >
+                  Recordar
+                </Link>
+              )}
             </li>
           ))}
         </ul>
