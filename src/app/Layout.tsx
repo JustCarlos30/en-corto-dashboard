@@ -78,7 +78,7 @@ function Rail() {
 }
 
 export function Layout() {
-  const { setMe } = useAuth();
+  const { setMe, state } = useAuth();
   const navigate = useNavigate();
   const api = useApi();
   const { status } = useEvents();
@@ -93,13 +93,16 @@ export function Layout() {
     }, [api, setMe]),
   );
 
-  // Recién dada de alta: una sola vez, la plática sigue con la cuenta y el calendario.
+  // Recién dada de alta: la bienvenida, una sola vez por cuenta.
   const atHome = path === "/";
+  const operatorId = state.status === "operator" ? state.me.operatorId : "";
   useEffect(() => {
-    if (atHome && takeOnboarding()) navigate("/bienvenida", { replace: true });
-  }, [atHome, navigate]);
+    if (atHome && operatorId && takeOnboarding(operatorId))
+      navigate("/bienvenida", { replace: true });
+  }, [atHome, operatorId, navigate]);
 
-  const isChat = path === "/" || path === "/chat" || path === "/bienvenida";
+  const welcome = path === "/bienvenida";
+  const isChat = path === "/" || path === "/chat";
 
   return (
     <ThemeProvider>
@@ -118,11 +121,14 @@ export function Layout() {
               >
                 <BrandMark size={30} />
               </Link>
-              <TeamBar />
-              <span className={`live ${status}`} title="Eventos en vivo">
-                <span className="dot" aria-hidden="true" />
-                <span className="live-label">{LIVE_LABEL[status]}</span>
-              </span>
+              {/* En la bienvenida: ni el equipo ni el estado de conexión. */}
+              {!welcome && <TeamBar />}
+              {!welcome && (
+                <span className={`live ${status}`} title="Eventos en vivo">
+                  <span className="dot" aria-hidden="true" />
+                  <span className="live-label">{LIVE_LABEL[status]}</span>
+                </span>
+              )}
             </header>
             <main
               className={isChat ? "main main-chat" : "main"}

@@ -56,7 +56,7 @@ Para publicar a mano: `bash scripts/aws/assert-temporary-credentials.sh` (rechaz
 - **Pacientes**: búsqueda, «Cargar más», detalle con historial y acciones (Cobrar, Nueva cita), alta y lista pegada (200 por lote).
 - **Avisos**: lo que hacen tus pacientes (`patient.alert`). Solo dura la sesión abierta: no hay historial en el servidor.
 - **Equipo**: los seis roles de En Corto y qué propone cada uno.
-- **Listo**: «Deja lista tu cuenta» una sola vez tras el alta (cuenta bancaria y calendario).
+- **Bienvenida** (`/bienvenida`): «Listo, {nombre}.» una sola vez por cuenta tras el alta (marca en `localStorage` por operadora): estado de la CLABE en una línea, «Cobra tu primera consulta» (agregar paciente y el chat con el cobro escrito), Google Calendar e «Ir al chat».
 - **Ajustes**: perfil, cuenta bancaria y su estado, Google Calendar, avisos, sesiones, memoria y salir.
 
 Reglas que la interfaz respeta:
@@ -74,7 +74,7 @@ Dos modos, que se eligen solos al arrancar:
 
 **Compromiso XSS del modo bearer.** Un script inyectado en este origen podría leer el refresh token de `sessionStorage`. Lo acotan: sin scripts de terceros ni HTML sin escapar, rotación en cada uso (el reuso revoca toda la familia), vida de pestaña de `sessionStorage` y revocar sesiones desde Ajustes. Para producción se recomienda servir el dashboard en el origen del api (modo cookie) y una CSP estricta (`script-src 'self'`) en el servidor que lo entregue.
 
-Un teléfono sin cuenta abre una sesión `signup`: formulario de alta (CLABE con dígito verificador), resumen y «Sí, activar mi cuenta». Después, una sola vez, «Deja lista tu cuenta» (`/listo`): cuenta bancaria (estado, reintento y corrección de la CLABE; se actualiza con `bank.updated`) y calendario. Se puede saltar y todo vive también en Ajustes.
+Una cuenta nueva abre una sesión `signup`: el alta, un paso por pantalla (nombre, consultorio, precio, CLABE con dígito verificador y titular), «Revisa y activa» y «Activar mi cuenta» (`PUT /signup/draft` → `POST /signup/confirm`). El avance se guarda en `localStorage` después de cada paso, sin la CLABE completa, y al volver retoma en el primer paso que falta. Después, una sola vez, la bienvenida (`/bienvenida`). La CLABE, el calendario y el anticipo viven también en Ajustes.
 
 ### Conectar Google Calendar con bearer (D8)
 

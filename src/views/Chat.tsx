@@ -25,8 +25,9 @@ import { useLive } from "../events/EventsProvider";
 import { agentForChatMessage, agentsForPlan } from "../lib/agents";
 import { daySummary } from "../lib/day";
 import { formatDateTime, formatMoney, todayMx } from "../lib/format";
-import { firstName } from "../lib/onboardingChat";
+import { firstName } from "../lib/signup";
 import { plainText } from "../lib/team";
+import { FIRST_CHARGE_PATH } from "./Bienvenida";
 import { PlanCard } from "./Planes";
 
 function newClientId(): string {
@@ -235,6 +236,11 @@ export function Chat() {
     ["chat.message", "plan.created", "plan.updated"],
     useCallback(() => history.reload(), [history.reload]),
   );
+  const patients = useResource(
+    (signal) =>
+      unwrap(api.GET("/patients", { params: { query: { limit: 1 } }, signal })),
+    [api],
+  );
 
   // El historial llega del más reciente al más viejo; se pinta al revés.
   const server = history.data?.items ?? [];
@@ -300,6 +306,10 @@ export function Chat() {
   }
 
   const name = firstName(me.profile?.name ?? "");
+  // Cuenta sin pacientes: lo primero es agregar uno (no sugerir cobros).
+  const hasPatients = (patients.data?.items.length ?? 1) > 0;
+  const firstRun =
+    !history.loading && messages.length === 0 && patients.data && !hasPatients;
 
   return (
     <div className="chat-home">
@@ -323,30 +333,11 @@ export function Chat() {
               Te dejo cada propuesta aquí y no se hace nada sin tu sí.
             </p>
           </div>
-          {!history.loading && messages.length === 0 && (
-            <div className="bubble in">
-              <p className="bubble-from">
-                <AgentTag agent="encorto" />
-              </p>
-              <p>Si vas empezando, esto ayuda:</p>
-              <ol className="first-steps small">
-                <li>
-                  <Link to="/pacientes">Guarda a tu primer paciente</Link> con
-                  su número y su permiso para escribirle.
-                </li>
-                <li>
-                  Pídeme su cita aquí, o usa{" "}
-                  <Link to="/nuevo?tipo=cita">Nuevo</Link>.
-                </li>
-                <li>
-                  Revisa tu banco y tu calendario en{" "}
-                  <Link to="/conectores">Conectores</Link>.
-                </li>
-                <li>
-                  Opcional: define <Link to="/alma">el alma de tu equipo</Link>,
-                  cómo habla con tus pacientes.
-                </li>
-              </ol>
+          {firstRun && (
+            <div className="first-run">
+              <Link className="btn primary big" to={FIRST_CHARGE_PATH}>
+                Agrega a tu primer paciente
+              </Link>
             </div>
           )}
           {history.loading ? (
@@ -387,7 +378,7 @@ export function Chat() {
           <div ref={endRef} className="chat-end" />
         </div>
         <div className="composer-wrap">
-          {!history.loading && messages.length === 0 && (
+          {!history.loading && messages.length === 0 && hasPatients && (
             <ul className="chips" aria-label="Ideas para empezar">
               {SUGGESTIONS.map((s) => (
                 <li key={s}>

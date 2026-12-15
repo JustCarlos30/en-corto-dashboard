@@ -18,10 +18,12 @@ function useNow(intervalMs = 30_000): number {
 }
 
 export function TeamBar() {
-  const { pending, waiting } = useTeam();
+  const { pending, waiting, hasHistory } = useTeam();
   const now = useNow();
   const team = teamActivity(pending, waiting, now);
   const line = teamStatusLine(team);
+  // Cuenta nueva sin nada hecho: no se presume un equipo ni un historial.
+  if (!hasHistory && pending.length === 0 && !waiting) return null;
   return (
     <Link
       to="/historial"

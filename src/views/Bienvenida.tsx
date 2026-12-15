@@ -1,23 +1,78 @@
-// Después del alta, la plática sigue: El Banco cuenta cómo va el registro de tu
-// CLABE, La Agenda ofrece conectar Google Calendar y En Corto explica cómo les
-// escribimos a tus pacientes. Son las mismas tarjetas de Conectores y de
-// «Deja lista tu cuenta» (/listo, que sigue existiendo).
+// La bienvenida, una sola vez después del alta: cómo va la CLABE en una línea,
+// cobrar la primera consulta, conectar Google Calendar (opcional) o ir al chat.
+import { useEffect } from "react";
 import { Link } from "react-router";
+import { unwrap } from "../api/client";
+import { useCalendar } from "../app/calendar";
+import { useApi } from "../app/context";
+import { useResource } from "../app/useResource";
 import { useMe } from "../auth/AuthProvider";
-import { AgentAvatar } from "../components/AgentAvatar";
-import { BankCard, CalendarCard } from "../components/SetupCards";
-import type { AgentId } from "../lib/agents";
-import { AGENTS } from "../lib/agents";
-import { firstName } from "../lib/onboardingChat";
+import { BankLine, PHASE_TEXT, useBankRetry } from "../components/SetupCards";
+import { markWelcomed } from "../lib/onboarding";
+import { firstName } from "../lib/signup";
 
-function Say({ from, children }: { from: AgentId; children: React.ReactNode }) {
+/** Agregar paciente y, al guardar, el chat con el cobro escrito. */
+export const FIRST_CHARGE_PATH = "/pacientes?nuevo=1&luego=cobrar";
+
+const CALENDAR = "google-calendar";
+
+function CalendarStep() {
+  const api = useApi();
+  const flow = useCalendar();
+  const list = useResource(
+    (signal) => unwrap(api.GET("/connections", { signal })),
+    [api],
+  );
+  const reload = list.reload;
+  useEffect(() => {
+    if (flow.version > 0) reload();
+  }, [flow.version, reload]);
+
+  if (!list.data?.available) return null;
+  const google = list.data.items.find((c) => c.provider === CALENDAR);
+  if (!google) return null;
+  const working = flow.phase !== "idle";
   return (
-    <div className="say">
-      <AgentAvatar agent={from} size={30} />
-      <div className="bubble in">
-        <p className="bubble-from strong small">{AGENTS[from].name}</p>
-        {children}
-      </div>
+    <div className="welcome-calendar">
+      {google.state === "active" ? (
+        <p className="welcome-done" role="status">
+          Google Calendar · Conectado
+        </p>
+      ) : (
+        <>
+          <button
+            className="btn big"
+            type="button"
+            disabled={working || google.state === "closing"}
+            onClick={() => void flow.start(CALENDAR, "/bienvenida")}
+          >
+            Conectar Google Calendar
+          </button>
+          <p className="welcome-sub">
+            Para ver tus citas aquí. Solo cambia algo si tú apruebas.
+          </p>
+        </>
+      )}
+      {working && (
+        <p className="welcome-sub" role="status">
+          {PHASE_TEXT[flow.phase as keyof typeof PHASE_TEXT]}
+        </p>
+      )}
+      {flow.message && (
+        <p
+          className={flow.message.tone === "error" ? "error" : "welcome-sub"}
+          role={flow.message.tone === "error" ? "alert" : "status"}
+        >
+          {flow.message.text}{" "}
+          <button
+            className="btn ghost small"
+            type="button"
+            onClick={flow.dismiss}
+          >
+            Entendido
+          </button>
+        </p>
+      )}
     </div>
   );
 }
@@ -25,71 +80,51 @@ function Say({ from, children }: { from: AgentId; children: React.ReactNode }) {
 export function Bienvenida() {
   const me = useMe();
   const name = firstName(me.profile?.name ?? "");
-  const bankReady = me.bank?.status === "activa";
+  const { retry, retrying, error } = useBankRetry();
+  const operatorId = me.operatorId;
+  useEffect(() => {
+    markWelcomed(operatorId);
+  }, [operatorId]);
+
   return (
-    <section className="onboard" aria-labelledby="t-bienvenida">
-      <h1 id="t-bienvenida" className="sr-only">
-        Deja lista tu cuenta
-      </h1>
-      <div className="onboard-log">
-        <Say from="encorto">
-          <p>
-            ¡Listo{name ? `, ${name}` : ""}! Tu cuenta está activa. Dos cosas
-            más y quedamos: tu cuenta bancaria y tu calendario. Puedes
-            saltarlas; las encuentras después en Conectores.
-          </p>
-        </Say>
-        {me.profile && me.bank && (
-          <Say from="banco">
-            <p>
-              Estoy registrando tu CLABE con el banco para que tus cobros CoDi
-              lleguen ahí. Aquí ves cómo va; se actualiza solo.
-            </p>
-            <div className="bubble-card">
-              <BankCard
-                profile={me.profile}
-                bank={me.bank}
-                title="Tu cuenta bancaria"
-                id="l-banco"
-              />
+    <section className="welcome" aria-labelledby="t-bienvenida">
+      <h1 id="t-bienvenida">{name ? `Listo, ${name}.` : "Listo."}</h1>
+      {me.profile && me.bank && (
+        <div className="welcome-bank">
+          <BankLine clabeMasked={me.profile.clabeMasked} bank={me.bank} />
+          {me.bank.status === "rechazada" && (
+            <div className="row wrap">
+              {me.bank.canRetry && (
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={retrying}
+                  onClick={() => void retry()}
+                >
+                  {retrying ? "Reintentando…" : "Reintentar registro"}
+                </button>
+              )}
+              <Link className="btn ghost" to="/ajustes">
+                Corregir CLABE
+              </Link>
             </div>
-          </Say>
-        )}
-        <Say from="agenda">
-          <p>
-            ¿Conectamos tu Google Calendar? Así tus citas aparecen también ahí.
-            Es opcional.
-          </p>
-          <div className="bubble-card">
-            <CalendarCard
-              title="Tu calendario"
-              id="l-calendario"
-              from="/bienvenida"
-            />
-          </div>
-        </Say>
-        <Say from="encorto">
-          <p>
-            Tus pacientes no instalan nada: les escribimos por WhatsApp para
-            cobrarles con CoDi, recordarles su cita o moverla. Siempre con tu
-            sí.
-          </p>
-        </Say>
-      </div>
-      <div className="row wrap setup-end">
-        <Link className="btn primary" to="/">
-          {bankReady ? "Listo, ir al chat" : "Ahora no, ir al chat"}
-        </Link>
-        <Link className="btn ghost" to="/equipo">
-          Conocer a tu equipo
-        </Link>
-      </div>
-      {!bankReady && (
-        <p className="hint">
-          Mientras tu cuenta no esté activa, los cobros no llegan a tu CLABE. Lo
-          verás aquí y en Conectores cuando cambie.
-        </p>
+          )}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
       )}
+      <div className="welcome-actions">
+        <Link className="btn primary big" to={FIRST_CHARGE_PATH}>
+          Cobra tu primera consulta
+        </Link>
+        <CalendarStep />
+        <Link className="welcome-link" to="/">
+          Ir al chat
+        </Link>
+      </div>
     </section>
   );
 }

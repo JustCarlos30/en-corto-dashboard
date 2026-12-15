@@ -9,7 +9,6 @@ describe("mapa del dashboard", () => {
       "Feed",
       "Finanzas",
       "Conectores",
-      "Contenido",
       "Apariencia",
       "Más",
     ]);
@@ -49,6 +48,14 @@ describe("mapa del dashboard", () => {
     const labels = MORE_MENU.flatMap((s) => s.items.map((i) => i.label));
     expect(labels).toContain("Por aprobar");
     expect(labels).not.toContain("Planes");
+  });
+
+  it("«Contenido» (próximamente) no está en el riel ni en «Más»", () => {
+    const all = [
+      ...RAIL.map((i) => i.to),
+      ...MORE_MENU.flatMap((s) => s.items.map((i) => i.to)),
+    ];
+    expect(all).not.toContain("/contenido");
   });
 
   it("cada ruta tiene título", () => {

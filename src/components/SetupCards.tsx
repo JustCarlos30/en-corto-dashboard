@@ -1,54 +1,70 @@
-// Las dos tarjetas de «deja lista tu cuenta»: cuenta bancaria y calendario.
-// Viven aquí porque salen igual en el paso después del alta (/listo) y en
-// Ajustes: una sola implementación, dos lugares.
+// Cuenta bancaria y calendario: la línea de estado de la CLABE (la misma en la
+// bienvenida, Conectores y Ajustes) y las tarjetas de Conectores y Ajustes.
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError, errorMessage, unwrap } from "../api/client";
-import type { BankStatus, Connection, Me, MeUpdate } from "../api/types";
+import type { Connection, Me, MeUpdate } from "../api/types";
 import { useCalendar } from "../app/calendar";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { useAuth } from "../auth/AuthProvider";
+import { bankView } from "../lib/bank";
 import { clabeError, cleanClabe } from "../lib/clabe";
 import { ErrorState, Loading } from "./ui";
 
 type Profile = NonNullable<Me["profile"]>;
 type BankInfo = NonNullable<Me["bank"]>;
 
-const BANK: Record<BankStatus, { label: string; tone: string; text: string }> =
-  {
-    "por-registrar": {
-      label: "Por registrar",
-      tone: "warn",
-      text: "Estamos dando de alta tu CLABE con el banco.",
-    },
-    registrando: {
-      label: "Registrando",
-      tone: "warn",
-      text: "Estamos dando de alta tu CLABE con el banco.",
-    },
-    pendiente: {
-      label: "En revisión",
-      tone: "warn",
-      text: "El banco está revisando tu cuenta. Aquí verás cuando cambie.",
-    },
-    activa: {
-      label: "Activa",
-      tone: "ok-soft",
-      text: "Tus cobros CoDi llegan a esta cuenta.",
-    },
-    rechazada: {
-      label: "Rechazada",
-      tone: "bad",
-      text: "El banco rechazó la cuenta. Revisa la CLABE y el titular.",
-    },
-    "pendiente-manual": {
-      label: "En revisión",
-      tone: "warn",
-      text: "Revisamos tu cuenta a mano. Aquí verás cuando cambie.",
-    },
-  };
+/** «CLABE •••• 7198 · Activándose» y, debajo, qué pasa mientras. */
+export function BankLine({
+  clabeMasked,
+  bank,
+}: {
+  clabeMasked: string;
+  bank: BankInfo;
+}) {
+  const view = bankView(bank.status, bank.message);
+  return (
+    <div className="bank-line" role="status">
+      <p className="bank-line-main">
+        CLABE <span className="mono">{clabeMasked}</span>{" "}
+        <span aria-hidden="true">·</span>{" "}
+        <span className={`badge ${view.tone}`}>{view.label}</span>
+      </p>
+      {view.detail && <p className="bank-line-detail">{view.detail}</p>}
+    </div>
+  );
+}
 
-const IN_PROGRESS: BankStatus[] = ["por-registrar", "registrando", "pendiente"];
+/** «Reintentar registro» de una cuenta rechazada (POST /me/bank/retry). */
+export function useBankRetry() {
+  const api = useApi();
+  const { setMe } = useAuth();
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function retry() {
+    setRetrying(true);
+    setError(null);
+    try {
+      setMe(await unwrap(api.POST("/me/bank/retry")));
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) {
+        // Cambió mientras la veías: se vuelve a leer para mostrar el estado de ahora.
+        try {
+          setMe(await unwrap(api.GET("/me")));
+        } catch {
+          // el estado se actualiza solo con el siguiente aviso
+        }
+        setError(
+          "Ya no se puede reintentar: el estado de tu cuenta cambió. Revisa lo que dice arriba.",
+        );
+      } else setError(errorMessage(cause));
+    } finally {
+      setRetrying(false);
+    }
+  }
+  return { retry, retrying, error, setError };
+}
 
 export function BankCard({
   profile,
@@ -67,11 +83,7 @@ export function BankCard({
   const [clabe, setClabe] = useState("");
   const [holder, setHolder] = useState(profile.holder);
   const [busy, setBusy] = useState(false);
-  const [retrying, setRetrying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const bank = BANK[info.status];
-  // El servidor trae la frase lista para mostrar; sin ella, la de siempre.
-  const text = info.message?.trim() || bank.text;
+  const { retry, retrying, error, setError } = useBankRetry();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -100,41 +112,11 @@ export function BankCard({
     }
   }
 
-  async function retry() {
-    setRetrying(true);
-    setError(null);
-    try {
-      setMe(await unwrap(api.POST("/me/bank/retry")));
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 409) {
-        // Cambió mientras la veías: se vuelve a leer para mostrar el estado de ahora.
-        try {
-          setMe(await unwrap(api.GET("/me")));
-        } catch {
-          // el estado se actualiza solo con el siguiente aviso
-        }
-        setError(
-          "Ya no se puede reintentar: el estado de tu cuenta cambió. Revisa lo que dice arriba.",
-        );
-      } else setError(errorMessage(cause));
-    } finally {
-      setRetrying(false);
-    }
-  }
-
   return (
     <section className="card" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
-      <div role="status" className="bank-status">
-        <span className={`badge ${bank.tone}`}>{bank.label}</span>{" "}
-        <span className="muted small">{text}</span>
-      </div>
-      {IN_PROGRESS.includes(info.status) && (
-        <p className="hint">Esto se actualiza solo; no hace falta recargar.</p>
-      )}
+      <BankLine clabeMasked={profile.clabeMasked} bank={info} />
       <dl className="summary">
-        <dt>CLABE</dt>
-        <dd className="mono">{profile.clabeMasked}</dd>
         <dt>Titular</dt>
         <dd>{profile.holder}</dd>
       </dl>
@@ -212,7 +194,7 @@ const CONNECTION_STATE: Record<Connection["state"], string> = {
   disconnected: "Sin conectar",
 };
 
-const PHASE_TEXT = {
+export const PHASE_TEXT = {
   opening: "Abriendo Google…",
   waiting: "Termina la autorización en la ventana de Google.",
   completing: "Terminando la conexión…",

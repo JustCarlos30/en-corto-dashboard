@@ -61,7 +61,7 @@ export function Conectores() {
         />
         <section className="card" aria-labelledby="c-whatsapp">
           <h2 id="c-whatsapp">
-            <Icon name="whatsapp" size={20} /> WhatsApp con tus pacientes
+            <Icon name="mensajes" size={20} /> WhatsApp con tus pacientes
           </h2>
           <p className="small">
             <span className="badge ok-soft">Incluido</span>{" "}

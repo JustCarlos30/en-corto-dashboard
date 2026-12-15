@@ -92,7 +92,14 @@ describe("pantalla de entrar", () => {
     ).toBeTruthy();
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByRole("textbox")).toBe(null);
-    expect(screen.queryByText(/WhatsApp|código|Teléfono/)).toBe(null);
+    expect(screen.queryByText(/código|Teléfono/)).toBe(null);
+    expect(
+      screen.getByRole("heading", { name: "Cobra tus consultas con CoDi." }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Tú apruebas cada cobro. El banco confirma cada pago."),
+    ).toBeTruthy();
+    expect(screen.getByText("Tus pacientes solo usan WhatsApp.")).toBeTruthy();
   });
 
   it("el botón pide POST /login/start con return=app y explica un 429", async () => {
@@ -169,7 +176,7 @@ describe("al volver de Google", () => {
     renderApp(setup().runtime, true);
     expect(
       await screen.findByRole("heading", {
-        name: "Crea tu cuenta con tu equipo",
+        name: "¿Cómo te llamas?",
       }),
     ).toBeTruthy();
   });
@@ -250,7 +257,7 @@ describe("en el simulador", () => {
     );
     expect(
       await screen.findByRole("heading", {
-        name: "Crea tu cuenta con tu equipo",
+        name: "¿Cómo te llamas?",
       }),
     ).toBeTruthy();
   });

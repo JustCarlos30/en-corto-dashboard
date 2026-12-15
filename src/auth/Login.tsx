@@ -1,24 +1,28 @@
+// Entrar: el mismo look de marca que la app móvil (casi negro, lima, la nube
+// de En Corto) y un solo camino, Google. En el simulador hay atajos de demo.
 import { useState } from "react";
 import { useRuntime } from "../app/context";
 import { usePageTitle } from "../app/usePageTitle";
+import { AgentAvatar } from "../components/AgentAvatar";
 import { useAuth } from "./AuthProvider";
 import { startGoogleLogin } from "./google";
 import { googleCodeFor, MOCK_GOOGLE_OPERATOR } from "./mockGoogle";
 
 let mockNewAccounts = 0;
 
+/** La «G» sobre círculo blanco, dibujada aquí (sin imágenes externas). */
 function GoogleMark() {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="11" fill="#1b1d15" />
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+      <circle cx="13" cy="13" r="13" fill="#ffffff" />
       <text
-        x="12"
-        y="17"
+        x="13"
+        y="18.5"
         textAnchor="middle"
-        fontSize="15"
-        fontWeight="700"
+        fontSize="16"
+        fontWeight="800"
         fontFamily="Arial, sans-serif"
-        fill="#f2f3ec"
+        fill="#4285f4"
       >
         G
       </text>
@@ -48,48 +52,59 @@ export function Login({ notice }: { notice?: string }) {
   }
 
   return (
-    <main className="auth">
-      <div className="auth-card">
-        <p className="brand">En Corto</p>
-        <h1>Entra a tu consultorio</h1>
-        <p className="muted">Entras con tu cuenta de Google.</p>
-        {notice && (
-          <p className="notice" role="status">
-            {notice}
+    <main className="login">
+      <div className="login-inner">
+        <div className="login-copy">
+          <p className="login-brand">
+            <AgentAvatar agent="encorto" size={72} />
+            <span className="brand">En Corto</span>
           </p>
-        )}
-        {status && (
-          <p className="notice" role="status">
-            {status}
+          <h1>Cobra tus consultas con CoDi.</h1>
+          <p className="login-lead">
+            Tú apruebas cada cobro. El banco confirma cada pago.
           </p>
-        )}
-        <button
-          className="btn google block"
-          type="button"
-          disabled={busy}
-          onClick={() => void onGoogle()}
-        >
-          <GoogleMark />
-          Entrar con Google
-        </button>
-        {mock && (
-          <>
-            <p className="hint">
-              Simulador: no salimos a Google. Entras a la cuenta de demo.
+          {notice && (
+            <p className="login-notice" role="status">
+              {notice}
             </p>
-            <button
-              className="btn ghost block"
-              type="button"
-              onClick={() =>
-                void signInWithGoogleCode(
-                  googleCodeFor(`nueva-${++mockNewAccounts}`),
-                )
-              }
-            >
-              Simulador: probar como cuenta nueva
-            </button>
-          </>
-        )}
+          )}
+          {status && (
+            <p className="login-notice" role="status">
+              {status}
+            </p>
+          )}
+          <button
+            className="btn primary login-google"
+            type="button"
+            disabled={busy}
+            onClick={() => void onGoogle()}
+          >
+            <GoogleMark />
+            Entrar con Google
+          </button>
+          <p className="login-small">Tus pacientes solo usan WhatsApp.</p>
+          {mock && (
+            <div className="login-demo">
+              <p className="login-small">
+                Simulador: no salimos a Google. Entras a la cuenta de demo.
+              </p>
+              <button
+                className="btn ghost"
+                type="button"
+                onClick={() =>
+                  void signInWithGoogleCode(
+                    googleCodeFor(`nueva-${++mockNewAccounts}`),
+                  )
+                }
+              >
+                Simulador: probar como cuenta nueva
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="login-art" aria-hidden="true">
+          <AgentAvatar agent="encorto" size={260} />
+        </div>
       </div>
     </main>
   );

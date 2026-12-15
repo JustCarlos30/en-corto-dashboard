@@ -1,21 +1,39 @@
-// «Deja lista tu cuenta»: después del alta se lleva a la profesional una sola
-// vez a /listo. La marca vive en sessionStorage y se consume al leerla.
-const KEY = "encorto.onboarding";
+// La bienvenida («Listo, Mariana.») sale una sola vez por cuenta, después del
+// alta. Dos marcas en localStorage (sobreviven a recargas y a cerrar la
+// pestaña): «acaba de darse de alta» y, por operadora, «ya la vio».
+const PENDING_KEY = "encorto.onboarding";
+const seenKey = (operatorId: string) => `encorto.bienvenida.${operatorId}`;
 
+/** Al confirmar el alta. */
 export function markOnboarding(): void {
   try {
-    sessionStorage.setItem(KEY, "1");
+    localStorage.setItem(PENDING_KEY, "1");
   } catch {
     // sin almacenamiento: simplemente no se la lleva
   }
 }
 
-/** true una sola vez después del alta. */
-export function takeOnboarding(): boolean {
+/** La bienvenida ya se mostró a esta operadora. */
+export function markWelcomed(operatorId: string): void {
   try {
-    const pending = sessionStorage.getItem(KEY) === "1";
-    if (pending) sessionStorage.removeItem(KEY);
-    return pending;
+    localStorage.setItem(seenKey(operatorId), "1");
+  } catch {
+    // sin almacenamiento
+  }
+}
+
+/**
+ * true una sola vez después del alta, y nunca si esta operadora ya vio la
+ * bienvenida. Consume la marca de alta.
+ */
+export function takeOnboarding(operatorId: string): boolean {
+  try {
+    const pending = localStorage.getItem(PENDING_KEY) === "1";
+    if (!pending) return false;
+    localStorage.removeItem(PENDING_KEY);
+    if (localStorage.getItem(seenKey(operatorId)) === "1") return false;
+    markWelcomed(operatorId);
+    return true;
   } catch {
     return false;
   }

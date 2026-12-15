@@ -332,14 +332,14 @@ describe("Ajustes: conectar el calendario con la cookie del panel", () => {
 });
 
 describe("Ajustes: cuenta bancaria", () => {
-  it("muestra el mensaje del servidor y reintenta una cuenta rechazada", async () => {
+  it("una sola frase de estado; explica un rechazo y lo reintenta", async () => {
     const { user, backend, seen } = await mountApp({ path: "/ajustes" });
     const bank = (
       await screen.findByRole("heading", { name: "Cuenta bancaria" })
     ).closest("section") as HTMLElement;
-    expect(
-      within(bank).getByText(/Tus cobros CoDi llegan a ella/),
-    ).toBeTruthy();
+    // Activa: «CLABE •••• 1234 · Activa», sin segunda línea.
+    expect(within(bank).getByText("Activa")).toBeTruthy();
+    expect(within(bank).queryByText(/Banxico la activa/)).toBeNull();
     expect(
       within(bank).queryByRole("button", { name: "Reintentar registro" }),
     ).toBeNull();
@@ -357,7 +357,12 @@ describe("Ajustes: cuenta bancaria", () => {
     await user.click(
       within(bank).getByRole("button", { name: "Reintentar registro" }),
     );
-    expect(await within(bank).findByText("Por registrar")).toBeTruthy();
+    expect(await within(bank).findByText("Activándose")).toBeTruthy();
+    expect(
+      within(bank).getByText(
+        "Banxico la activa en hasta 5 días hábiles. Mientras, tus cobros entran a la cuenta de En Corto.",
+      ),
+    ).toBeTruthy();
     expect(posted(seen, "/v1/me/bank/retry")).toBe(true);
     expect(
       within(bank).queryByRole("button", { name: "Reintentar registro" }),
@@ -402,7 +407,7 @@ describe("Ajustes: cuenta bancaria", () => {
       "032180000118359719",
     );
     await user.click(within(bank).getByRole("button", { name: "Guardar" }));
-    expect(await within(bank).findByText("Por registrar")).toBeTruthy();
+    expect(await within(bank).findByText("Activándose")).toBeTruthy();
     expect(seen.some((r) => r.method === "PATCH" && r.path === "/v1/me")).toBe(
       true,
     );

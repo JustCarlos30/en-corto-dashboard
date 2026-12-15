@@ -7,7 +7,7 @@ import { ErrorState, Loading } from "./components/ui";
 import { AlertsProvider } from "./events/AlertsProvider";
 import { EventsProvider } from "./events/EventsProvider";
 import { YaCayo } from "./events/YaCayo";
-import { OnboardingChat } from "./onboarding/OnboardingChat";
+import { Alta } from "./onboarding/Alta";
 import { Ajustes } from "./views/Ajustes";
 import { Alma } from "./views/Alma";
 import { Apariencia } from "./views/Apariencia";
@@ -22,7 +22,6 @@ import { Feed } from "./views/Feed";
 import { Finanzas } from "./views/Finanzas";
 import { Historial } from "./views/Historial";
 import { Hoy } from "./views/Hoy";
-import { Listo } from "./views/Listo";
 import { Mas } from "./views/Mas";
 import { Nuevo } from "./views/Nuevo";
 import { PacienteDetalle, Pacientes } from "./views/Pacientes";
@@ -51,7 +50,7 @@ export function App() {
     );
   }
   if (state.status === "anon") return <Login notice={state.notice} />;
-  if (state.status === "signup") return <OnboardingChat />;
+  if (state.status === "signup") return <Alta />;
 
   return (
     <ToastProvider>
@@ -81,7 +80,6 @@ export function App() {
                 <Route path="avisos" element={<Avisos />} />
                 <Route path="equipo" element={<Equipo />} />
                 <Route path="alma" element={<Alma />} />
-                <Route path="listo" element={<Listo />} />
                 <Route path="ajustes" element={<Ajustes />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>

@@ -20,6 +20,8 @@ interface TeamApi {
   /** null mientras carga por primera vez. */
   loaded: boolean;
   reloadPending: () => void;
+  /** Ya hubo algo (un plan en cualquier estado). Una cuenta nueva: false. */
+  hasHistory: boolean;
   waiting: boolean;
   setWaiting: (waiting: boolean) => void;
 }
@@ -39,19 +41,29 @@ export function TeamProvider({ children }: { children: ReactNode }) {
       ),
     [api],
   );
+  const any = useResource(
+    (signal) =>
+      unwrap(api.GET("/plans", { params: { query: { limit: 1 } }, signal })),
+    [api],
+  );
   useLive(
     ["plan.created", "plan.updated", "local.plans"],
-    useCallback(() => plans.reload(), [plans.reload]),
+    useCallback(() => {
+      plans.reload();
+      any.reload();
+    }, [plans.reload, any.reload]),
   );
+  const hasHistory = (any.data?.items.length ?? 0) > 0;
   const value = useMemo<TeamApi>(
     () => ({
       pending: plans.data?.items ?? [],
       loaded: plans.data !== undefined,
       reloadPending: plans.reload,
+      hasHistory,
       waiting,
       setWaiting,
     }),
-    [plans.data, plans.reload, waiting],
+    [plans.data, plans.reload, hasHistory, waiting],
   );
   return <TeamContext.Provider value={value}>{children}</TeamContext.Provider>;
 }
