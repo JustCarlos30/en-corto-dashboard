@@ -22,6 +22,7 @@ const ME: Me = {
   businessId: "biz_1",
   phone: "5512345678",
   channel: "en-corto",
+  clientChannel: "template",
 };
 
 describe("cerrar la sesión del panel (cookie)", () => {

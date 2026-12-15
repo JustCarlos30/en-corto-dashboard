@@ -5,9 +5,18 @@ import type { Me, MeUpdate } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { useAuth, useMe } from "../auth/AuthProvider";
+import { DepositPicker } from "../components/DepositPicker";
 import { BankCard, CalendarCard } from "../components/SetupCards";
 import { RowsSkeleton } from "../components/Skeleton";
 import { ConfirmAction, Empty, ErrorState, PageHeader } from "../components/ui";
+import {
+  choiceFromProfile,
+  type DepositChoice,
+  depositError,
+  depositPatch,
+  depositSummary,
+  depositValues,
+} from "../lib/deposit";
 import {
   formatDateTime,
   formatMoney,
@@ -100,8 +109,10 @@ function ProfileCard({
     clinic: profile.clinic,
     specialty: profile.specialty ?? "",
     price: String(profile.priceMinor / 100),
-    deposit: String(profile.depositMinor / 100),
   });
+  const [deposit, setDeposit] = useState<DepositChoice>(() =>
+    choiceFromProfile(profile),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -109,22 +120,19 @@ function ProfileCard({
   async function submit(event: FormEvent) {
     event.preventDefault();
     const price = parsePesos(form.price);
-    const deposit = parsePesos(form.deposit || "0");
     if (form.name.trim().length < 2 || form.clinic.trim().length < 2)
       return setError("Escribe nombre y consultorio.");
     if (price === null || price < 100 || price > 10_000_000)
       return setError("El precio va de $1 a $100,000.");
-    if (deposit === null || deposit > price)
-      return setError(
-        "Revisa el anticipo: no puede ser mayor que la consulta.",
-      );
+    const depositIssue = depositError(deposit, price);
+    if (depositIssue) return setError(depositIssue);
     const body: MeUpdate = {};
     if (form.name.trim() !== profile.name) body.name = form.name.trim();
     if (form.clinic.trim() !== profile.clinic) body.clinic = form.clinic.trim();
     if (form.specialty.trim() !== (profile.specialty ?? ""))
       body.specialty = form.specialty.trim() || null;
     if (price !== profile.priceMinor) body.priceMinor = price;
-    if (deposit !== profile.depositMinor) body.depositMinor = deposit;
+    Object.assign(body, depositPatch(depositValues(deposit), profile));
     if (Object.keys(body).length === 0) return setEditing(false);
     setBusy(true);
     setError(null);
@@ -157,11 +165,7 @@ function ProfileCard({
             <dt>Consulta</dt>
             <dd>{formatMoney(profile.priceMinor)}</dd>
             <dt>Anticipo</dt>
-            <dd>
-              {profile.depositMinor > 0
-                ? formatMoney(profile.depositMinor)
-                : "Sin anticipo"}
-            </dd>
+            <dd>{depositSummary(profile, profile.priceMinor)}</dd>
             {phone && (
               <>
                 <dt>Teléfono (tu cuenta)</dt>
@@ -204,23 +208,25 @@ function ProfileCard({
               onChange={set("specialty")}
             />
           </label>
-          <div className="grid-2">
-            <label className="field">
-              <span>Consulta ($)</span>
-              <input
-                value={form.price}
-                inputMode="decimal"
-                onChange={set("price")}
-              />
-            </label>
-            <label className="field">
-              <span>Anticipo ($)</span>
-              <input
-                value={form.deposit}
-                inputMode="decimal"
-                onChange={set("deposit")}
-              />
-            </label>
+          <label className="field">
+            <span>Consulta ($)</span>
+            <input
+              value={form.price}
+              inputMode="decimal"
+              onChange={set("price")}
+            />
+          </label>
+          <div className="field">
+            <span id="perfil-anticipo">Anticipo para apartar la consulta</span>
+            <DepositPicker
+              legend="Anticipo para apartar la consulta"
+              value={deposit}
+              onChange={setDeposit}
+              priceMinor={(() => {
+                const p = parsePesos(form.price);
+                return p !== null && p >= 100 ? p : null;
+              })()}
+            />
           </div>
           <p className="hint">El teléfono no se cambia: es tu cuenta.</p>
           {error && (

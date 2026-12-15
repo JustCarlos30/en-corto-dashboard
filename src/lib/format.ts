@@ -78,3 +78,8 @@ export function formatPhone(phone: string): string {
 export function maskedPhone(last4: string): string {
   return `•••• ${last4}`;
 }
+
+/** Centavos → lo que se escribe en un cuadro de pesos («150», «150.50»). */
+export function pesosInput(minor: number): string {
+  return minor % 100 === 0 ? String(minor / 100) : (minor / 100).toFixed(2);
+}

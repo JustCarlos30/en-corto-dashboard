@@ -86,6 +86,11 @@ export interface MockOptions {
   calendarOutcome?: () => "autorizado" | "cancelado" | "vencido";
   /** Dónde vive el dashboard (para armar la vuelta `…/app/#conexion=…`). */
   appUrl?: string;
+  /**
+   * `GET /me → clientChannel` de las cuentas nuevas (D26). Omisión: «window»,
+   * sin plantilla de invitación (el cliente escribe primero).
+   */
+  clientChannel?: "template" | "window";
 }
 
 const BANK_MESSAGE: Record<string, string> = {
@@ -183,6 +188,7 @@ export function createMockBackend(options: MockOptions = {}) {
   const workerMs = options.workerMs ?? 0;
   const bankMs = options.bankMs ?? (payEveryMs > 0 ? 3000 : 0);
   const appUrl = options.appUrl ?? defaultAppUrl();
+  const clientChannel = options.clientChannel ?? "window";
   // `?calendario=cancelado|vencido` en la dirección de arranque prueba esas vueltas.
   const bootOutcome = defaultCalendarOutcome();
   const oauth = new Map<string, OauthRequest>();
@@ -535,6 +541,19 @@ export function createMockBackend(options: MockOptions = {}) {
     const fer = find("Fernanda Cruz");
     if (luis) later(6000, () => patientAlert(luis.id, "patient_message"));
     if (fer) later(11_000, () => patientAlert(fer.id, "attendance_confirmed"));
+    // D28/D29: un aviso que no salió (ventana cerrada) y un CoDi que venció.
+    if (luis) later(16_000, () => patientAlert(luis.id, "payment_unanswered"));
+    if (fer) later(21_000, () => patientAlert(fer.id, "patient_unreachable"));
+  }
+
+  /** Por qué no se puede cancelar (D24), o null: los motivos del 409 del servidor. */
+  function cancelProblem(charge: Charge): string | null {
+    if (charge.status === "verified")
+      return "Ese cobro ya se pagó; no se puede cancelar.";
+    if (charge.status === "cancelled") return "Ese cobro ya estaba cancelado.";
+    if (charge.status === "sending")
+      return "Ese cobro se está enviando al banco en este momento; intenta de nuevo en un minuto.";
+    return null;
   }
 
   /** El «banco» del simulador: el cobro nuevo pasa a pendiente y luego cae. */
@@ -644,6 +663,26 @@ export function createMockBackend(options: MockOptions = {}) {
       step.state = "done";
       step.result =
         "Guardado. Lo verás en Ajustes, en lo que recuerda tu equipo.";
+    } else if (op.kind === "cancel") {
+      const charge = chargeById(op.id);
+      const problem = charge
+        ? cancelProblem(charge)
+        : "Ya no encuentro ese cobro.";
+      if (!charge || problem) {
+        step.state = "failed";
+        step.result = `⚠️ ${problem}`;
+        return;
+      }
+      const sent =
+        charge.status === "pending" ||
+        charge.status === "unknown" ||
+        charge.status === "expired";
+      charge.attendance = "cancelled";
+      setStatus(charge, "cancelled");
+      step.state = "done";
+      step.result = sent
+        ? `Cancelé el cobro de *${charge.patient.alias}*. El cobro CoDi que ya le llegó no se puede retirar de su banco: si lo paga, el pago cuenta igual.`
+        : `Cancelé el cobro de *${charge.patient.alias}* y ya no se le manda nada.`;
     } else if (op.kind === "message") {
       const patient = state.patients.find((p) => p.phone === op.phone);
       const problem = messageProblem(patient, new Set());
@@ -1158,7 +1197,11 @@ export function createMockBackend(options: MockOptions = {}) {
         const problem = signupProblem(input);
         if (problem) return fail(422, "unprocessable", problem);
         const draft = input as SignupInput;
-        drafts.set(phone, { ...draft, depositMinor: draft.depositMinor ?? 0 });
+        drafts.set(phone, {
+          ...draft,
+          depositMinor: draft.depositMinor ?? 0,
+          depositPercent: draft.depositPercent ?? 0,
+        });
         return json(200, { draft: toDraft(draft) });
       },
       "any",
@@ -1178,6 +1221,7 @@ export function createMockBackend(options: MockOptions = {}) {
           profile: { ...toDraft(draft) },
           bank: { status: "por-registrar" },
           channel: "en-corto",
+          clientChannel,
         };
         setBank(me, "por-registrar");
         accounts.set(phone, me);
@@ -1238,15 +1282,29 @@ export function createMockBackend(options: MockOptions = {}) {
           me.profile.holder = input.holder;
           bankChanged = true;
         }
+        const depositIssue = depositProblem(input);
+        if (depositIssue) return fail(422, "unprocessable", depositIssue);
         for (const key of [
           "name",
           "clinic",
           "priceMinor",
           "depositMinor",
+          "depositPercent",
         ] as const) {
           if (input[key] !== undefined)
             Object.assign(me.profile, { [key]: input[key] });
         }
+        // Mandar uno > 0 sin el otro pone el otro en 0 (D27).
+        if (
+          Number(input.depositPercent) > 0 &&
+          input.depositMinor === undefined
+        )
+          me.profile.depositMinor = 0;
+        if (
+          Number(input.depositMinor) > 0 &&
+          input.depositPercent === undefined
+        )
+          me.profile.depositPercent = 0;
         if (input.specialty !== undefined) {
           if (input.specialty === null) me.profile.specialty = undefined;
           else me.profile.specialty = String(input.specialty);
@@ -1297,20 +1355,10 @@ export function createMockBackend(options: MockOptions = {}) {
       ({ params }) => {
         const charge = chargeById(params[0] ?? "");
         if (!charge) return fail(404, "not_found", "Ese cobro no existe.");
-        if (
-          ["verified", "expired", "cancelled", "rejected"].includes(
-            charge.status,
-          )
-        ) {
-          return fail(409, "conflict", "Ese cobro ya no se puede cancelar.");
-        }
+        const problem = cancelProblem(charge);
+        if (problem) return fail(409, "conflict", problem);
         const cancel = () => {
-          if (
-            ["verified", "expired", "cancelled", "rejected"].includes(
-              charge.status,
-            )
-          )
-            return;
+          if (cancelProblem(charge)) return;
           charge.attendance = "cancelled";
           setStatus(charge, "cancelled");
         };
@@ -1464,6 +1512,22 @@ export function createMockBackend(options: MockOptions = {}) {
             proposed.push({
               kind: "message",
               summary: `✉️ Mensaje a *${patient.alias}*: «${op.text}»`,
+              op,
+            });
+          } else if (op.kind === "cancel") {
+            const charge = chargeById(op.id);
+            const problem = charge
+              ? cancelProblem(charge)
+              : "no encuentro ese cobro.";
+            if (!charge || problem)
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: ${problem}`,
+              );
+            proposed.push({
+              kind: "cancel",
+              summary: `🚫 Cancelar el cobro de *${charge.patient.alias}* · ${formatDateTime(charge.appointmentAt)} · $${(charge.amountMinor / 100).toFixed(2)}`,
               op,
             });
           } else if (op.kind === "event") {
@@ -2046,6 +2110,7 @@ function toDraft(input: SignupInput): SignupDraft {
     ...(input.specialty ? { specialty: input.specialty } : {}),
     priceMinor: input.priceMinor,
     depositMinor: input.depositMinor ?? 0,
+    depositPercent: input.depositPercent ?? 0,
     clabeMasked: maskClabe(input.clabe),
     holder: input.holder,
   };
@@ -2065,16 +2130,35 @@ function signupProblem(input: Partial<SignupInput>): string | null {
   ) {
     return "El precio va de $1 a $100,000.";
   }
-  if (
-    input.depositMinor !== undefined &&
-    (typeof input.depositMinor !== "number" || input.depositMinor < 0)
-  ) {
-    return "El anticipo no puede ser negativo.";
-  }
+  const deposit = depositProblem(input);
+  if (deposit) return deposit;
   if (typeof input.clabe !== "string" || !checkClabe(input.clabe).ok)
     return "Esa CLABE no es válida.";
   if (!len(input.holder, 2, 80))
     return "Escribe el nombre del titular de la cuenta.";
+  return null;
+}
+
+/** Las reglas del anticipo del servidor (D27): fijo o porcentaje, no los dos. */
+function depositProblem(input: {
+  depositMinor?: unknown;
+  depositPercent?: unknown;
+}): string | null {
+  const { depositMinor: fixed, depositPercent: pct } = input;
+  if (fixed !== undefined && (typeof fixed !== "number" || fixed < 0))
+    return "El anticipo no puede ser negativo.";
+  if (
+    pct !== undefined &&
+    (typeof pct !== "number" || !Number.isInteger(pct) || pct < 0 || pct > 90)
+  )
+    return "El anticipo en porcentaje debe ser un número entero de 0 a 90.";
+  if (
+    typeof fixed === "number" &&
+    fixed > 0 &&
+    typeof pct === "number" &&
+    pct > 0
+  )
+    return "Elige un anticipo fijo o un porcentaje, no los dos.";
   return null;
 }
 

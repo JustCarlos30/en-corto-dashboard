@@ -338,6 +338,7 @@ export function seed(now: Date = new Date()): SeedState {
       specialty: "Nutrición",
       priceMinor: PRICE,
       depositMinor: 20_000,
+      depositPercent: 0,
       clabeMasked: "•••• 4019",
       holder: "Mariana Lozano Pérez",
     },
@@ -347,6 +348,8 @@ export function seed(now: Date = new Date()): SeedState {
       canRetry: false,
     },
     channel: "en-corto",
+    // Sin plantilla de invitación todavía: el cliente escribe primero (D26).
+    clientChannel: "window",
   };
 
   return {

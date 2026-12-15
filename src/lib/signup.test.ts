@@ -27,6 +27,7 @@ const FULL: AltaForm = {
   name: "Mariana Lozano",
   clinic: "Nutrición Lozano",
   price: "550",
+  deposit: { mode: "none", percent: "", fixed: "" },
   clabe: CLABE,
   holderSelf: true,
 };
@@ -34,10 +35,18 @@ const FULL: AltaForm = {
 afterEach(() => localStorage.clear());
 
 describe("el alta, un paso por pantalla", () => {
-  it("cinco pasos en orden y luego la revisión", () => {
-    expect(FIELD_STEPS).toEqual(["name", "clinic", "price", "clabe", "holder"]);
+  it("seis pasos en orden (el anticipo después del precio) y luego la revisión", () => {
+    expect(FIELD_STEPS).toEqual([
+      "name",
+      "clinic",
+      "price",
+      "deposit",
+      "clabe",
+      "holder",
+    ]);
     expect(previousStep("name")).toBeNull();
-    expect(previousStep("clabe")).toBe("price");
+    expect(previousStep("deposit")).toBe("price");
+    expect(previousStep("clabe")).toBe("deposit");
     expect(nextStep("holder")).toBe("review");
   });
 
@@ -48,6 +57,21 @@ describe("el alta, un paso por pantalla", () => {
     expect(stepError("price", { ...FULL, price: "0.5" })).toBe(
       "Escribe un precio entre $1 y $100,000.",
     );
+    expect(stepError("deposit", { ...FULL, deposit: EMPTY_ALTA.deposit })).toBe(
+      "Elige una opción.",
+    );
+    expect(
+      stepError("deposit", {
+        ...FULL,
+        deposit: { mode: "fixed", percent: "", fixed: "550" },
+      }),
+    ).toBe("El anticipo debe ser menor que el precio ($550).");
+    expect(
+      stepError("deposit", {
+        ...FULL,
+        deposit: { mode: "percent", percent: "95", fixed: "" },
+      }),
+    ).toBe("Elige un porcentaje de 1 a 90.");
     expect(stepError("clabe", { ...FULL, clabe: "032180000118359710" })).toBe(
       "Esa CLABE no es válida: revisa los dígitos.",
     );
@@ -63,16 +87,33 @@ describe("el alta, un paso por pantalla", () => {
   it("retoma en el primer paso que falta", () => {
     expect(firstMissing(EMPTY_ALTA)).toBe("name");
     expect(firstMissing({ ...FULL, clabe: "" })).toBe("clabe");
+    expect(firstMissing({ ...FULL, deposit: EMPTY_ALTA.deposit })).toBe(
+      "deposit",
+    );
     expect(firstMissing({ ...FULL, holderSelf: null })).toBe("holder");
     expect(firstMissing(FULL)).toBe("review");
   });
 
-  it("manda anticipo 0, sin especialidad, y el titular según la respuesta", () => {
+  it("manda el anticipo elegido: nunca los dos mayores que 0", () => {
+    const pct = draftBody({
+      ...FULL,
+      deposit: { mode: "percent", percent: "30", fixed: "" },
+    });
+    expect(pct).toMatchObject({ depositMinor: 0, depositPercent: 30 });
+    const fixed = draftBody({
+      ...FULL,
+      deposit: { mode: "fixed", percent: "", fixed: "150" },
+    });
+    expect(fixed).toMatchObject({ depositMinor: 15000, depositPercent: 0 });
+  });
+
+  it("sin anticipo manda 0, sin especialidad, y el titular según la respuesta", () => {
     expect(draftBody(FULL)).toEqual({
       name: "Mariana Lozano",
       clinic: "Nutrición Lozano",
       priceMinor: 55000,
       depositMinor: 0,
+      depositPercent: 0,
       clabe: CLABE,
       holder: "Mariana Lozano",
     });
@@ -90,6 +131,7 @@ describe("el alta, un paso por pantalla", () => {
     expect(back.clabe).toBe("");
     expect(back.clabeMasked).toBe("•••• 9719");
     expect(back.name).toBe("Mariana Lozano");
+    expect(back.deposit.mode).toBe("none");
     expect(firstMissing(back)).toBe("clabe");
   });
 
@@ -107,6 +149,7 @@ describe("el alta, un paso por pantalla", () => {
       clinic: "Nutrición Lozano",
       priceMinor: 55000,
       depositMinor: 0,
+      depositPercent: 0,
       clabeMasked: "•••• 9719",
       holder: "Mariana Lozano",
     });

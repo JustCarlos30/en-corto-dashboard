@@ -14,10 +14,12 @@ import { ChargePicker, PatientPicker } from "../components/pickers";
 import { FormSkeleton, PicksSkeleton } from "../components/Skeleton";
 import { ErrorState, PageHeader } from "../components/ui";
 import { useEvents } from "../events/EventsProvider";
+import { depositFor } from "../lib/deposit";
 import {
   formatDateTime,
   formatMoney,
   parsePesos,
+  pesosInput,
   shiftDay,
   todayMx,
 } from "../lib/format";
@@ -264,9 +266,11 @@ function ChargeForm({
   const [day, setDay] = useState(initial.day);
   const [time, setTime] = useState(initial.time);
   const [concept, setConcept] = useState("Consulta");
-  const [deposit, setDeposit] = useState(
-    me.profile?.depositMinor ? String(me.profile.depositMinor / 100) : "",
-  );
+  // El anticipo de la cuenta (fijo, o su % de la consulta, al peso: D27).
+  const [deposit, setDeposit] = useState(() => {
+    const d = me.profile && price ? depositFor(price, me.profile) : 0;
+    return d > 0 ? pesosInput(d) : "";
+  });
   const [calendar, setCalendar] = useState(true);
   const [errors, setErrors] = useState<Errors>({});
 
