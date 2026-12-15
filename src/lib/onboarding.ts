@@ -1,6 +1,13 @@
-// La bienvenida («Listo, Mariana.») sale una sola vez por cuenta, después del
-// alta. Dos marcas en localStorage (sobreviven a recargas y a cerrar la
-// pestaña): «acaba de darse de alta» y, por operadora, «ya la vio».
+// La bienvenida sale una sola vez por cuenta, después del alta: primero
+// «Conecta tus herramientas» y luego «Listo, Mariana.», en la misma ruta. Dos
+// marcas en localStorage (sobreviven a recargas y a cerrar la pestaña): «acaba
+// de darse de alta» y, por operadora, «ya la vio».
+
+/** «Conecta tus herramientas»; la vuelta de Google regresa aquí. */
+export const WELCOME_PATH = "/bienvenida";
+/** «Listo, Mariana.» */
+export const LISTO_PATH = "/bienvenida/listo";
+
 const PENDING_KEY = "encorto.onboarding";
 const seenKey = (operatorId: string) => `encorto.bienvenida.${operatorId}`;
 

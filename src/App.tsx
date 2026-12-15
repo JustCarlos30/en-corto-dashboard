@@ -12,7 +12,7 @@ import { Ajustes } from "./views/Ajustes";
 import { Alma } from "./views/Alma";
 import { Apariencia } from "./views/Apariencia";
 import { Avisos } from "./views/Avisos";
-import { Bienvenida } from "./views/Bienvenida";
+import { Bienvenida, Herramientas } from "./views/Bienvenida";
 import { Chat } from "./views/Chat";
 import { CobroDetalle, Cobros } from "./views/Cobros";
 import { Conectores } from "./views/Conectores";
@@ -68,7 +68,8 @@ export function App() {
                 <Route path="apariencia" element={<Apariencia />} />
                 <Route path="mas" element={<Mas />} />
                 <Route path="historial" element={<Historial />} />
-                <Route path="bienvenida" element={<Bienvenida />} />
+                <Route path="bienvenida" element={<Herramientas />} />
+                <Route path="bienvenida/listo" element={<Bienvenida />} />
                 <Route path="agenda" element={<Hoy />} />
                 <Route path="nuevo" element={<Nuevo />} />
                 <Route path="planes" element={<Planes />} />

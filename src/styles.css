@@ -2285,7 +2285,7 @@ input.alta-input::placeholder {
 }
 .welcome {
   max-width: 32rem;
-  margin: clamp(1rem, 8vh, 5rem) auto 0;
+  margin-inline: auto;
 }
 .welcome h1 {
   font: 700 clamp(2.25rem, 5vw, 3.25rem) / 1.02 var(--display);
@@ -2303,21 +2303,6 @@ input.alta-input::placeholder {
 .welcome-actions > .btn {
   width: 100%;
 }
-.welcome-calendar .btn {
-  width: 100%;
-}
-.welcome-sub {
-  margin-top: 0.5rem;
-  color: var(--ink-2);
-  font-size: 0.92rem;
-}
-.welcome-done {
-  min-height: 2.75rem;
-  display: flex;
-  align-items: center;
-  font-weight: 600;
-  color: var(--accent-text);
-}
 .welcome-link {
   justify-self: center;
   display: inline-flex;
@@ -2330,6 +2315,91 @@ input.alta-input::placeholder {
 .welcome-link:hover {
   color: var(--ink);
 }
+.welcome-later {
+  justify-self: center;
+  margin-top: -0.75rem;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: 0.92rem;
+}
+.welcome-later .nowrap {
+  white-space: nowrap;
+}
+.welcome-later-link {
+  display: inline-block;
+  padding-block: 0.65rem;
+  color: var(--ink);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+
+/* ---------- Conecta tus herramientas */
+.tools-group {
+  margin-top: 2.25rem;
+}
+.tools-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.tools-list {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.tool {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 4.5rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.tool-icon {
+  color: var(--ink-2);
+}
+.tool-name {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.tool-help {
+  margin-top: 0.2rem;
+  color: var(--ink-2);
+  font-size: 0.92rem;
+  text-wrap: pretty;
+}
+.tool-action {
+  display: flex;
+  justify-content: flex-end;
+}
+.tool-chip {
+  padding: 0.3rem 0.75rem;
+  font-size: 0.85rem;
+}
+.tool.is-soon .tool-name,
+.tool.is-soon .tool-icon {
+  color: var(--ink-3);
+}
+.tool-note {
+  margin-top: 0.75rem;
+  color: var(--ink-2);
+  font-size: 0.92rem;
+}
+.alta .btn.block.tools-next {
+  margin-top: 2.25rem;
+}
+.btn.ghost.tools-next {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tool-chip {
+    animation: alta-in 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
 .first-run {
   margin: 0.5rem 0 0.25rem;
 }

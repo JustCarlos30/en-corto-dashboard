@@ -1,6 +1,13 @@
-// La bienvenida después del alta y el primer uso del chat, contra el simulador.
+// La bienvenida después del alta («Conecta tus herramientas» y «Listo») y el
+// primer uso del chat, contra el simulador.
 import { act, cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  loadPending,
+  POPUP_MESSAGE,
+  parseConnectionHash,
+  savePending,
+} from "../lib/calendarConnect";
 import { markOnboarding } from "../lib/onboarding";
 import { mountApp, resetApp } from "../test/harness";
 
@@ -30,8 +37,155 @@ async function signUp(user: User) {
   await user.click(
     await screen.findByRole("button", { name: "Activar mi cuenta" }),
   );
+  return screen.findByRole("heading", {
+    level: 1,
+    name: "Conecta tus herramientas",
+  });
+}
+
+/** Alta completa y «Lo hago después»: «Listo». */
+async function toListo(user: User) {
+  await signUp(user);
+  await user.click(
+    await screen.findByRole("button", { name: "Lo hago después" }),
+  );
   return screen.findByRole("heading", { level: 1, name: "Listo, Mariana." });
 }
+
+/** Ventana emergente de mentira: guarda adónde la mandan. */
+function fakePopup() {
+  return { closed: false, close: vi.fn(), location: { href: "" } };
+}
+
+/** Lo que la ventana de Google le manda a quien la abrió al volver. */
+function popupReturns(popup: unknown, href: string) {
+  const ret = parseConnectionHash(new URL(href).hash);
+  const event = new MessageEvent("message", {
+    origin: window.location.origin,
+    data: { type: POPUP_MESSAGE, ...ret },
+  });
+  Object.defineProperty(event, "source", { value: popup });
+  window.dispatchEvent(event);
+}
+
+const REMINDER = /Tu agenda la conectas cuando quieras en/;
+
+describe("conecta tus herramientas", () => {
+  it("sale justo después de activar, sin «N de 5» ni «Salir»", async () => {
+    const { user } = await mountApp({ phone: NEW_PHONE });
+    await signUp(user);
+    expect(
+      screen.getByText("Opcional. Puedes hacerlo después en Conectores."),
+    ).toBeTruthy();
+    const agenda = screen.getByRole("region", { name: "Agenda" });
+    expect(within(agenda).getByText("Google Calendar")).toBeTruthy();
+    expect(
+      within(agenda).getByText(
+        "Ve tus citas aquí. Solo cambia algo si tú apruebas.",
+      ),
+    ).toBeTruthy();
+    expect(
+      await within(agenda).findByRole("button", { name: "Conectar" }),
+    ).toBeTruthy();
+    // Outlook: «Pronto», sin nada que tocar.
+    expect(within(agenda).getByText("Outlook Calendar, pronto")).toBeTruthy();
+    expect(within(agenda).getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByText(/Gmail|Drive/)).toBeNull();
+    expect(screen.queryByText(/de 5/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Salir" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Secciones" })).toBeNull();
+    expect(screen.queryByText("En vivo")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Continuar" })).toBeNull();
+  });
+
+  it("«Lo hago después» lleva a «Listo»", async () => {
+    const { user } = await mountApp({ phone: NEW_PHONE });
+    expect(await toListo(user)).toBeTruthy();
+    expect(window.location.pathname).toMatch(/\/bienvenida\/listo$/);
+  });
+
+  it("conectar: «Conectado» en lugar del botón y «Continuar» a «Listo»", async () => {
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    const { user } = await mountApp({ phone: NEW_PHONE });
+    await signUp(user);
+    await user.click(await screen.findByRole("button", { name: "Conectar" }));
+    await vi.waitFor(() =>
+      expect(popup.location.href).toContain("#conexion=autorizado"),
+    );
+    popupReturns(popup, popup.location.href);
+    expect(await screen.findByText("Conectado")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Conectar" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Lo hago después" }),
+    ).toBeNull();
+    // Sigue en el paso: no se salta a «Listo».
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Conecta tus herramientas",
+      }),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Listo, Mariana." }),
+    ).toBeTruthy();
+    // Ya conectó: «Listo» no recuerda conectar la agenda.
+    await screen.findByRole("link", { name: "Ir al chat" });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByText(REMINDER)).toBeNull();
+  });
+
+  it("la vuelta de Google por redirección cae en el paso, con «Conectado»", async () => {
+    const binding = "b".repeat(43);
+    savePending({
+      provider: "google-calendar",
+      binding,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      from: "/bienvenida",
+    });
+    let completed = false;
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    const google = (state: string) => ({
+      provider: "google-calendar",
+      name: "Google Calendar",
+      state,
+    });
+    await mountApp({
+      path: `/#conexion=autorizado&proveedor=google-calendar&state=${"s".repeat(43)}&ticket=${"t".repeat(43)}`,
+      mock: false,
+      cookieCapable: false,
+      intercept: (req) => {
+        const path = new URL(req.url).pathname;
+        if (path.endsWith("/connections/google-calendar/complete")) {
+          completed = true;
+          return json({ connection: google("active") });
+        }
+        if (path.endsWith("/connections"))
+          return json({
+            available: true,
+            items: [google(completed ? "active" : "disconnected")],
+          });
+        return undefined;
+      },
+    });
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Conecta tus herramientas",
+      }),
+    ).toBeTruthy();
+    expect(await screen.findByText("Conectado")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeTruthy();
+    expect(window.location.pathname).toMatch(/\/bienvenida$/);
+    expect(window.location.hash).toBe("");
+    expect(loadPending()).toBeNull();
+  });
+});
 
 const bankLine = () =>
   screen
@@ -41,7 +195,7 @@ const bankLine = () =>
 describe("bienvenida", () => {
   it("la CLABE en una línea, sin equipo ni «En vivo»", async () => {
     const { user } = await mountApp({ phone: NEW_PHONE });
-    await signUp(user);
+    await toListo(user);
     expect(bankLine()?.textContent).toBe(
       `CLABE •••• 9719 · Activándose${PENDING}`,
     );
@@ -52,19 +206,27 @@ describe("bienvenida", () => {
       screen.getByRole("link", { name: "Cobra tu primera consulta" }),
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ir al chat" })).toBeTruthy();
+    // Sin bloque de calendario: ya se ofreció en el paso anterior.
+    expect(screen.queryByRole("button", { name: /Conectar/ })).toBeNull();
+    expect(screen.queryByText(/Google Calendar/)).toBeNull();
+  });
+
+  it("sin conectar: recuerda la agenda con un enlace a Conectores", async () => {
+    const { user } = await mountApp({ phone: NEW_PHONE });
+    await toListo(user);
+    const line = await screen.findByText(REMINDER);
+    expect(line.textContent).toBe(
+      "Tu agenda la conectas cuando quieras en Conectores.",
+    );
+    await user.click(within(line).getByRole("link", { name: "Conectores" }));
     expect(
-      await screen.findByRole("button", { name: "Conectar Google Calendar" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Para ver tus citas aquí. Solo cambia algo si tú apruebas.",
-      ),
+      await screen.findByRole("heading", { level: 1, name: "Conectores" }),
     ).toBeTruthy();
   });
 
   it("activa: sin la segunda línea; rechazada: el error y reintentar", async () => {
     const { user, backend } = await mountApp({ phone: NEW_PHONE });
-    await signUp(user);
+    await toListo(user);
     await act(async () => backend.settleBank("rechazada", NEW_PHONE));
     expect(await screen.findByText("Rechazada")).toBeTruthy();
     await user.click(
@@ -78,7 +240,7 @@ describe("bienvenida", () => {
 
   it("«Cobra tu primera consulta»: agrega al paciente y el chat queda escrito", async () => {
     const { user } = await mountApp({ phone: NEW_PHONE });
-    await signUp(user);
+    await toListo(user);
     await user.click(
       screen.getByRole("link", { name: "Cobra tu primera consulta" }),
     );
@@ -96,24 +258,14 @@ describe("bienvenida", () => {
     expect(box.value).toBe("Cóbrale a Ana López la consulta de hoy");
   });
 
-  it("Google Calendar se conecta con el flujo de siempre", async () => {
-    const popup = { closed: false, close: vi.fn(), location: { href: "" } };
-    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
-    const { user } = await mountApp({ phone: NEW_PHONE });
-    await signUp(user);
-    await user.click(
-      await screen.findByRole("button", { name: "Conectar Google Calendar" }),
-    );
-    await vi.waitFor(() =>
-      expect(popup.location.href).toContain("#conexion=autorizado"),
-    );
-  });
-
   it("una sola vez por cuenta, aunque se recargue", async () => {
     markOnboarding();
     await mountApp({ path: "/" });
     expect(
-      await screen.findByRole("heading", { level: 1, name: /^Listo/ }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Conecta tus herramientas",
+      }),
     ).toBeTruthy();
     cleanup();
     // Recarga: la marca vive en localStorage (no en la pestaña).
@@ -138,7 +290,7 @@ describe("bienvenida", () => {
 describe("primer uso del chat", () => {
   it("sin pacientes: «Agrega a tu primer paciente», sin sugerencias ni historial del equipo", async () => {
     const { user } = await mountApp({ phone: NEW_PHONE });
-    await signUp(user);
+    await toListo(user);
     await user.click(screen.getByRole("link", { name: "Ir al chat" }));
     expect(
       await screen.findByRole("link", { name: "Agrega a tu primer paciente" }),

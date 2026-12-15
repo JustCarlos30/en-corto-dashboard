@@ -165,7 +165,10 @@ describe("alta paso a paso", () => {
     expect(screen.getByText("Nada se cobra sin tu aprobación.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Activar mi cuenta" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Listo, Mariana." }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Conecta tus herramientas",
+      }),
     ).toBeTruthy();
     const put = seen.findIndex(
       (r) => r.method === "PUT" && r.path === "/v1/signup/draft",
@@ -203,7 +206,10 @@ describe("alta paso a paso", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Activar mi cuenta" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Listo, Mariana." }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Conecta tus herramientas",
+      }),
     ).toBeTruthy();
   });
 });
