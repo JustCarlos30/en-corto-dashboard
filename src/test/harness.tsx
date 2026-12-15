@@ -117,5 +117,6 @@ export async function mountApp(options: MountOptions = {}) {
 export function resetApp() {
   for (const backend of active.splice(0)) backend.stop();
   sessionStorage.clear();
+  localStorage.clear();
   window.history.replaceState(null, "", "/");
 }

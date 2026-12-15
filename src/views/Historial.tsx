@@ -88,8 +88,8 @@ export function Historial() {
         Tareas de tu equipo, lo más reciente primero
       </h2>
       <p className="muted lead">
-        Cada propuesta con sus pasos —hecha, rechazada o por aprobar— y cada
-        pago que confirmó El Banco. Lo más reciente primero.
+        Cada propuesta con sus pasos y cómo quedó, y cada pago que confirmó El
+        Banco. Lo más reciente primero.
       </p>
       <div className="agent-filter" role="group" aria-label="Ver por agente">
         <button

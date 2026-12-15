@@ -67,7 +67,7 @@ Dentro de un checkout del repo padre (donde este repo es un submódulo) usa `pnp
 | `src/lib/` | Lógica de presentación pura y probada: navegación (`navigation.ts`), el equipo de agentes (`agents.ts`, `team.ts`), feed, finanzas, pasos de plan, CLABE. |
 | `src/api/` | Cliente de la API v1 ([`README`](src/api/README.md)): `client.ts`, sesión (`authFetch.ts`, `tokens.ts`), eventos en vivo (`sse.ts`), tipos generados (`schema.d.ts`) y el simulador (`mock/`). |
 | `src/auth/` | Entrar con Google, alta de cuenta nueva. |
-| `src/app/` · `src/components/` · `src/events/` · `src/onboarding/` | Estructura de la app, componentes de interfaz, proveedores de eventos y avisos («¡Ya cayó!») y la plática de alta. |
+| `src/app/` · `src/components/` · `src/events/` · `src/onboarding/` | Estructura de la app, componentes de interfaz, proveedores de eventos y avisos («¡Ya cayó!») y el alta en pasos. |
 | `openapi/openapi.yaml` | Copia del contrato del backend. |
 | `scripts/aws/` | Publicación del build al bucket. |
 
@@ -84,7 +84,7 @@ Sin variables, `pnpm build` produce la versión de producción: api en el mismo 
 
 ### Sesión
 
-La única forma de entrar es «Entrar con Google». El botón hace `POST /login/start` (mismo origen, fuera de `/v1`) y navega a Google; el api vuelve a `/app/#login=ok&code=…` (o a `#login=<motivo>` si algo falló), la app borra el hash, canjea el código una sola vez en `POST /v1/auth/google/exchange` y guarda el par de tokens. El access token vive solo en memoria; el refresh token, en memoria y en `sessionStorage` para sobrevivir a una recarga, y rota en cada uso. Una cuenta de Google nueva abre el alta (CLABE con dígito verificador, resumen y «Sí, activar mi cuenta») y luego «Deja lista tu cuenta» (banco y calendario). Detalle del acceso: D19 en `docs/api/DECISIONS.md` del [backend](https://github.com/JustCarlos30/en-corto-backend).
+La única forma de entrar es «Entrar con Google». El botón hace `POST /login/start` (mismo origen, fuera de `/v1`) y navega a Google; el api vuelve a `/app/#login=ok&code=…` (o a `#login=<motivo>` si algo falló), la app borra el hash, canjea el código una sola vez en `POST /v1/auth/google/exchange` y guarda el par de tokens. El access token vive solo en memoria; el refresh token, en memoria y en `sessionStorage` para sobrevivir a una recarga, y rota en cada uso. Una cuenta de Google nueva abre el alta, un paso por pantalla (nombre, consultorio, precio, CLABE con dígito verificador y titular), «Revisa y activa» y «Activar mi cuenta»; luego, una sola vez, «Conecta tus herramientas» (opcional: Google Calendar) y «Listo» (estado de la CLABE y cobrar la primera consulta). Detalle del acceso: D19 en `docs/api/DECISIONS.md` del [backend](https://github.com/JustCarlos30/en-corto-backend).
 
 Compromiso conocido del modo bearer: un script inyectado en este origen podría leer el refresh token de `sessionStorage`. Lo acotan: sin scripts de terceros ni HTML sin escapar, rotación (el reuso revoca la familia), vida de pestaña y revocar sesiones desde Ajustes. Se recomienda servirlo en el origen del api con una CSP estricta (`script-src 'self'`), que es como se publica.
 

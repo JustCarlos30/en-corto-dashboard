@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
 import type { Patient } from "../api/types";
 import { useApi } from "../app/context";
@@ -29,10 +29,21 @@ import {
 
 const PAGE = 50;
 
+/** El mensaje del chat después de agregar al paciente desde «Cobra tu primera consulta». */
+export function firstChargeText(alias: string): string {
+  return `Cóbrale a ${alias.trim()} la consulta de hoy`;
+}
+
 export function Pacientes() {
   const api = useApi();
+  const navigate = useNavigate();
+  // `?nuevo=1` abre «Agregar»; con `luego=cobrar`, al guardar va al chat con el cobro escrito.
+  const [params] = useSearchParams();
+  const thenCharge = params.get("luego") === "cobrar";
   const [q, setQ] = useState("");
-  const [panel, setPanel] = useState<"none" | "add" | "import">("none");
+  const [panel, setPanel] = useState<"none" | "add" | "import">(() =>
+    params.get("nuevo") === "1" ? "add" : "none",
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const query = useDebounced(q.trim());
   const [extra, setExtra] = useState<{
@@ -78,7 +89,11 @@ export function Pacientes() {
     }
   }
 
-  const saved = (text: string) => {
+  const saved = (text: string, alias?: string) => {
+    if (thenCharge && alias) {
+      navigate(`/?texto=${encodeURIComponent(firstChargeText(alias))}`);
+      return;
+    }
     setPanel("none");
     setNotice(text);
     list.reload();
@@ -188,7 +203,7 @@ function AddPatient({
   onSaved,
   onCancel,
 }: {
-  onSaved: (text: string) => void;
+  onSaved: (text: string, alias?: string) => void;
   onCancel: () => void;
 }) {
   const api = useApi();
@@ -217,6 +232,7 @@ function AddPatient({
         result.saved
           ? "Paciente guardado."
           : "Ese teléfono ya estaba en tus pacientes.",
+        alias.trim(),
       );
     } catch (cause) {
       setError(errorMessage(cause));
@@ -236,6 +252,8 @@ function AddPatient({
         <label className="field">
           <span>Nombre</span>
           <input
+            // biome-ignore lint/a11y/noAutofocus: se abre al pedir «Agregar».
+            autoFocus
             value={alias}
             maxLength={ALIAS_MAX}
             onChange={(e) => setAlias(e.target.value)}

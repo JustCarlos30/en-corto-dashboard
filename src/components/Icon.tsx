@@ -23,11 +23,12 @@ export type IconName =
   | "luna"
   | "pantalla"
   | "banco"
-  | "whatsapp"
+  | "mensajes"
   | "calendario"
   | "correo"
   | "drive"
-  | "flecha";
+  | "flecha"
+  | "atras";
 
 const PATHS: Record<IconName, string[]> = {
   // Burbuja de chat con cara: dos ojitos de pastilla, como la nube.
@@ -104,9 +105,11 @@ const PATHS: Record<IconName, string[]> = {
     "M19 10v8",
     "M3.5 20h17",
   ],
-  whatsapp: [
-    "M12 3.5a8.5 8.5 0 0 0-7.4 12.7L3.5 20.5l4.4-1.1A8.5 8.5 0 1 0 12 3.5Z",
-    "M9 9.5c.3 2.2 2.3 4.3 4.5 4.8",
+  // Globo de mensajes genérico: nunca el logo de WhatsApp.
+  mensajes: [
+    "M5.5 5h13a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5h-1a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z",
+    "M8 9.5h8",
+    "M8 12.5h5",
   ],
   calendario: [
     "M4.5 6.5h15v13h-15z",
@@ -118,6 +121,7 @@ const PATHS: Record<IconName, string[]> = {
   correo: ["M3.5 6h17v12h-17z", "M4 6.5l8 6 8-6"],
   drive: ["M3.5 7.5h6l2 2h9v9h-17z"],
   flecha: ["M9 6l6 6-6 6"],
+  atras: ["M19 12H5.5", "M11 6l-6 6 6 6"],
 };
 
 export function Icon({

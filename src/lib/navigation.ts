@@ -1,6 +1,6 @@
 // Mapa del dashboard. La casa es el chat con tu equipo; el riel lleva los
 // mismos lugares que la app móvil (Chat · Feed · Finanzas · Más) más los que en
-// una pantalla grande caben a la vista (Conectores, Contenido, Apariencia). Lo
+// una pantalla grande caben a la vista (Conectores, Apariencia). Lo
 // demás vive en «Más» y se puede pedir en el chat. Datos puros: las pruebas
 // revisan que cada destino exista como ruta.
 import type { IconName } from "../components/Icon";
@@ -19,7 +19,6 @@ export const RAIL: readonly NavItem[] = [
   { to: "/feed", label: "Feed", icon: "feed", phone: true },
   { to: "/finanzas", label: "Finanzas", icon: "finanzas", phone: true },
   { to: "/conectores", label: "Conectores", icon: "conectores" },
-  { to: "/contenido", label: "Contenido", icon: "contenido" },
   { to: "/apariencia", label: "Apariencia", icon: "apariencia" },
   { to: "/mas", label: "Más", icon: "mas", phone: true },
 ];
@@ -105,12 +104,6 @@ export const MORE_MENU: readonly MenuSection[] = [
         help: "Voz, trato y reglas con las que habla.",
         icon: "alma",
       },
-      {
-        to: "/contenido",
-        label: "Creación de contenido",
-        help: "Próximamente. Todavía no hace nada.",
-        icon: "contenido",
-      },
     ],
   },
   {
@@ -145,7 +138,6 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/avisos/, "Avisos"],
   [/^\/equipo/, "Tu equipo"],
   [/^\/alma/, "El alma de tu equipo"],
-  [/^\/listo/, "Deja lista tu cuenta"],
   [/^\/bienvenida/, "Bienvenida"],
   [/^\/historial/, "Lo que ha hecho tu equipo"],
   [/^\/feed/, "Feed"],
@@ -188,6 +180,5 @@ export const ROUTES = [
   "/avisos",
   "/equipo",
   "/alma",
-  "/listo",
   "/ajustes",
 ] as const;
