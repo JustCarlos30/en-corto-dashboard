@@ -4,6 +4,7 @@
 import { checkClabe } from "../../lib/clabe";
 import { formatDateTime } from "../../lib/format";
 import { normPhone } from "../../lib/patients";
+import { INTRODUCTION_MAX, RULES_MAX, sampleMessage } from "../../lib/soul";
 import type {
   AppEvent,
   Charge,
@@ -806,6 +807,38 @@ export function createMockBackend(options: MockOptions = {}) {
         text: "Esto es lo que voy a recordar. Apruébalo y lo guardo.",
         planId: plan.id,
       };
+    } else if (/\b(escribe|escribele|saluda|saludala|saludalo)\b/.test(lower)) {
+      // Un mensaje libre al paciente: se redacta con la voz y el trato del alma.
+      const named = patientsNamed(text);
+      const patient = named.length === 1 ? named[0] : undefined;
+      if (!patient) {
+        reply = {
+          ...base,
+          text: "¿A cuál paciente? Dime su nombre y te dejo el mensaje para aprobar.",
+        };
+      } else {
+        const { voice, treatment } = state.soul;
+        const draft = sampleMessage(
+          voice,
+          treatment,
+          patient.alias.split(" ")[0],
+        );
+        const plan = proposePlan(
+          [
+            {
+              kind: "message",
+              summary: `✉️ Mensaje a *${patient.alias}*: «${draft}»`,
+              op: { kind: "message", phone: patient.phone, text: draft },
+            },
+          ],
+          "assistant",
+        );
+        reply = {
+          ...base,
+          text: `Te lo dejo redactado con tu voz ${voice} y hablándole de ${treatment === "usted" ? "usted" : "tú"}. Apruébalo y se lo mando.`,
+          planId: plan.id,
+        };
+      }
     } else if (/recuerdal|\bfalta|faltan|pendiente|quien debe/.test(lower)) {
       const named = patientsNamed(text);
       const namedMissing = missing.filter((c) =>
@@ -1705,6 +1738,48 @@ export function createMockBackend(options: MockOptions = {}) {
         if (index === -1) return fail(404, "not_found", "Ya no lo recuerdo.");
         state.memory.splice(index, 1);
         return noContent();
+      },
+      "operator",
+    ],
+    ["GET", /^\/soul$/, () => json(200, state.soul), "operator"],
+    [
+      "PUT",
+      /^\/soul$/,
+      async ({ body }) => {
+        const input = await body();
+        const voice = input.voice;
+        const treatment = input.treatment;
+        const { introduction, rules } = input;
+        if (voice !== "cercana" && voice !== "formal" && voice !== "directa")
+          return fail(400, "bad_request", "La voz no es válida.");
+        if (treatment !== "tu" && treatment !== "usted")
+          return fail(400, "bad_request", "El trato no es válido.");
+        if (typeof introduction !== "string" || typeof rules !== "string")
+          return fail(
+            400,
+            "bad_request",
+            "Faltan la presentación y las reglas.",
+          );
+        if (introduction.length > INTRODUCTION_MAX)
+          return fail(
+            400,
+            "bad_request",
+            `La presentación admite hasta ${INTRODUCTION_MAX} caracteres.`,
+          );
+        if (rules.length > RULES_MAX)
+          return fail(
+            400,
+            "bad_request",
+            `Las reglas admiten hasta ${RULES_MAX} caracteres.`,
+          );
+        state.soul = {
+          voice,
+          treatment,
+          introduction,
+          rules,
+          updatedAt: iso(),
+        };
+        return json(200, state.soul);
       },
       "operator",
     ],

@@ -67,6 +67,10 @@ describe("Después del alta: deja lista tu cuenta", () => {
     expect(
       screen.getByRole("link", { name: "Guarda a tu primer paciente" }),
     ).toBeTruthy();
+    // Paso opcional: el alma del equipo.
+    expect(
+      screen.getByRole("link", { name: "el alma de tu equipo" }),
+    ).toBeTruthy();
     expect(screen.queryByText(/planes? por aprobar/i)).toBeNull();
     expect(screen.queryByText(/Van \d+ de/)).toBeNull();
   });

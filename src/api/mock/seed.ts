@@ -1,6 +1,8 @@
 // Datos de demo del simulador: los mismos de la landing (Mariana, nutrióloga;
 // 12 citas de $550, 11 pagadas y falta Luis Peña; hay otro Luis, Ramírez).
+
 import { formatDate, shiftDay, todayMx } from "../../lib/format";
+import { DEFAULT_SOUL } from "../../lib/soul";
 import type {
   Charge,
   ChatMessage,
@@ -11,6 +13,7 @@ import type {
   Patient,
   PaymentStatus,
   Plan,
+  Soul,
 } from "../types";
 
 export const DEMO_PHONE = "5512345678";
@@ -110,6 +113,8 @@ export interface SeedState {
   chat: ChatMessage[];
   memory: MemoryFact[];
   connections: Connection[];
+  /** El alma del equipo (`GET/PUT /soul`). */
+  soul: Soul;
   prefs: Required<NotificationPreferences>;
   /** teléfono → cuándo escribió por última vez (ventana de 24 h). */
   inbox: Record<string, string>;
@@ -369,6 +374,14 @@ export function seed(now: Date = new Date()): SeedState {
         state: "disconnected",
       },
     ],
+    soul: {
+      voice: "cercana",
+      treatment: "tu",
+      introduction:
+        "Somos Nutrición Lozano: la consulta de Mariana, con atención cercana y sin prisas.",
+      rules: "No agendo domingos\nPido anticipo de $200",
+      updatedAt: at(shiftDay(today, -4), "17:45"),
+    },
     prefs: {
       paymentVerified: true,
       planCreated: true,
@@ -421,6 +434,7 @@ export function emptySeed(me: DemoMe): SeedState {
       chargeUpdated: false,
       patientAlert: true,
     },
+    soul: { ...DEFAULT_SOUL, updatedAt: null },
     inbox: {},
     optedOut: [],
     patientMoves: [],

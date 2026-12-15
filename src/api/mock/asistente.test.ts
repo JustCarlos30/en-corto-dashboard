@@ -190,3 +190,32 @@ describe("cuentas nuevas", () => {
       expect((await get(path)).items, path).toEqual([]);
   });
 });
+
+describe("asistente del simulador: el alma del equipo", () => {
+  it("«Escríbele a Luis Peña» redacta con el trato que eligió la operadora", async () => {
+    const { req } = await signInAs(DEMO_PHONE);
+    const tu = await say(req, "Escríbele a Luis Peña");
+    expect(tu.planId).toBeDefined();
+    expect(tu.text).toMatch(/de tú/);
+    const plan = (await (await req(`/plans/${tu.planId}`)).json()) as {
+      steps: Array<{ summary: string }>;
+    };
+    expect(plan.steps[0]?.summary).toMatch(/Te escribo.*tu cita/);
+
+    await req("/soul", {
+      method: "PUT",
+      body: {
+        voice: "formal",
+        treatment: "usted",
+        introduction: "",
+        rules: "",
+      },
+    });
+    const usted = await say(req, "Escríbele a Luis Peña");
+    expect(usted.text).toMatch(/de usted/);
+    const plan2 = (await (await req(`/plans/${usted.planId}`)).json()) as {
+      steps: Array<{ summary: string }>;
+    };
+    expect(plan2.steps[0]?.summary).toMatch(/Le escribo.*su cita/);
+  });
+});

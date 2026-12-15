@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { Link } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
 import type { Me, MeUpdate } from "../api/types";
 import { useApi } from "../app/context";
@@ -65,6 +66,7 @@ export function Ajustes() {
         <Notifications />
         <Sessions />
         <Memory />
+        <SoulCard />
         <section className="card" aria-labelledby="s-salir">
           <h2 id="s-salir">Sesión</h2>
           <p className="muted small">
@@ -446,6 +448,21 @@ function Memory() {
           {error}
         </p>
       )}
+    </section>
+  );
+}
+
+function SoulCard() {
+  return (
+    <section className="card" aria-labelledby="s-alma">
+      <h2 id="s-alma">El alma de tu equipo</h2>
+      <p className="muted small">
+        Cómo trabaja y cómo le habla tu equipo a tus pacientes: voz, trato,
+        presentación y reglas.
+      </p>
+      <Link className="btn soul-card-link" to="/alma">
+        Abrir el alma de tu equipo
+      </Link>
     </section>
   );
 }

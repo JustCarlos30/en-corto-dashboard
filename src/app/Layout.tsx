@@ -28,6 +28,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/planes/, "Por aprobar"],
   [/^\/avisos/, "Avisos"],
   [/^\/equipo/, "Tu equipo"],
+  [/^\/alma/, "El alma de tu equipo"],
   [/^\/listo/, "Deja lista tu cuenta"],
   [/^\/chat/, "Chat"],
   [/^\/cobros\/.+/, "Cobro"],

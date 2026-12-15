@@ -1,9 +1,13 @@
 // Alias legibles de los esquemas del contrato (generados en schema.d.ts).
 import type { components, paths } from "./schema";
+import type { SoulPaths } from "./soulContract";
+
+export type { Soul, SoulInput, Treatment, Voice } from "./soulContract";
 
 type S = components["schemas"];
 
-export type ApiPaths = paths;
+// `& SoulPaths`: `/soul` aún no está en el OpenAPI (ver soulContract.ts).
+export type ApiPaths = paths & SoulPaths;
 export type ErrorCode = S["Error"]["error"]["code"];
 export type TokenPair = S["TokenPair"];
 export type Scope = TokenPair["scope"];

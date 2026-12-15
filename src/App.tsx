@@ -9,6 +9,7 @@ import { AlertsProvider } from "./events/AlertsProvider";
 import { EventsProvider } from "./events/EventsProvider";
 import { YaCayo } from "./events/YaCayo";
 import { Ajustes } from "./views/Ajustes";
+import { Alma } from "./views/Alma";
 import { Avisos } from "./views/Avisos";
 import { Chat } from "./views/Chat";
 import { CobroDetalle, Cobros } from "./views/Cobros";
@@ -62,6 +63,7 @@ export function App() {
                 <Route path="pacientes/:id" element={<PacienteDetalle />} />
                 <Route path="avisos" element={<Avisos />} />
                 <Route path="equipo" element={<Equipo />} />
+                <Route path="alma" element={<Alma />} />
                 <Route path="listo" element={<Listo />} />
                 <Route path="ajustes" element={<Ajustes />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
