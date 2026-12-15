@@ -6,7 +6,7 @@ Guía para agentes de código y para quien se suma al repo. El producto, los dia
 
 La web de la profesional (Vite + React 19 + TypeScript estricto), servida en `/app/` del mismo origen que el api. Es un cliente de la API v1 de [en-corto-backend](https://github.com/JustCarlos30/en-corto-backend): **no contiene lógica de negocio**, solo muestra lo que el backend decide. Trae un simulador del contrato (`src/api/mock/`) para trabajar sin backend.
 
-**En Corto** es un equipo de agentes para profesionales independientes en México (terapeutas, dentistas, nutriólogas…). La profesional chatea con su equipo desde la app o la web; el equipo propone citas, cobros con CoDi, recordatorios y mensajes, y nada se ejecuta sin su «sí». Sus pacientes no instalan nada: reciben todo por WhatsApp y pagan con CoDi. Cuando el banco confirma el pago, a ella le llega «¡Ya cayó!».
+**En Corto** es una nueva forma de cobrar con CoDi: le cobra a toda la agenda de una profesional independiente en México (terapeutas, dentistas, nutriólogas…), cita por cita, y el pago aparta la cita. Ella pide y aprueba desde la app o la web; un equipo de agentes arma cada cobro y nada que toque a un paciente o a un cobro se ejecuta sin su «sí». Sus pacientes no instalan nada: reciben su cita por WhatsApp y pagan con CoDi desde la app de su banco; el dinero va directo a la cuenta de ella. Solo cuando el banco confirma el pago, a ella le llega «¡Ya cayó!».
 
 ## Regla de oro
 
