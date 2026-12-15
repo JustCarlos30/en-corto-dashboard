@@ -1,47 +1,24 @@
+// El marco del dashboard: «un chat con mi equipo». Riel delgado a la izquierda
+// (abajo en el teléfono), el equipo arriba al centro y la conversación en
+// medio. Lo que antes era navegación principal (agenda, pacientes, cobros…)
+// vive en «Más» y se puede pedir en el chat.
 import { useCallback, useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { unwrap } from "../api/client";
-import { useAuth, useMe } from "../auth/AuthProvider";
+import { useAuth } from "../auth/AuthProvider";
+import { BrandMark, Icon } from "../components/Icon";
+import { TeamBar } from "../components/TeamBar";
 import { useAlerts } from "../events/AlertsProvider";
 import { useEvents, useLive } from "../events/EventsProvider";
+import { RAIL, titleFor } from "../lib/navigation";
 import { takeOnboarding } from "../lib/onboarding";
 import { CalendarProvider } from "./calendar";
 import { useApi, useRuntime } from "./context";
+import { TeamProvider, useTeam } from "./team";
+import { ThemeProvider } from "./theme";
 import { usePageTitle } from "./usePageTitle";
-import { useResource } from "./useResource";
 
-const NAV = [
-  { to: "/", label: "Hoy", end: true },
-  { to: "/planes", label: "Por aprobar" },
-  { to: "/avisos", label: "Avisos" },
-  { to: "/chat", label: "Chat" },
-  { to: "/cobros", label: "Cobros" },
-  { to: "/pagos", label: "Pagos" },
-  { to: "/pacientes", label: "Pacientes" },
-  { to: "/equipo", label: "Tu equipo" },
-  { to: "/ajustes", label: "Ajustes" },
-];
-
-/** Título de la pestaña según la ruta (la más específica primero). */
-const TITLES: Array<[RegExp, string]> = [
-  [/^\/nuevo/, "Nuevo"],
-  [/^\/planes/, "Por aprobar"],
-  [/^\/avisos/, "Avisos"],
-  [/^\/equipo/, "Tu equipo"],
-  [/^\/alma/, "El alma de tu equipo"],
-  [/^\/listo/, "Deja lista tu cuenta"],
-  [/^\/chat/, "Chat"],
-  [/^\/cobros\/.+/, "Cobro"],
-  [/^\/cobros/, "Cobros"],
-  [/^\/pagos/, "Pagos"],
-  [/^\/pacientes\/.+/, "Paciente"],
-  [/^\/pacientes/, "Pacientes"],
-  [/^\/ajustes/, "Ajustes"],
-];
-
-export function titleFor(pathname: string): string {
-  return TITLES.find(([pattern]) => pattern.test(pathname))?.[1] ?? "Hoy";
-}
+export { titleFor };
 
 const LIVE_LABEL = {
   connecting: "Conectando",
@@ -50,30 +27,63 @@ const LIVE_LABEL = {
   stopped: "Sin conexión",
 } as const;
 
+function Rail() {
+  const { unread } = useAlerts();
+  const { pending } = useTeam();
+  const { mock } = useRuntime();
+  const pendingCount = pending.length;
+  return (
+    <nav className="rail" aria-label="Secciones">
+      <Link to="/" className="rail-brand" aria-label="En Corto, ir al chat">
+        <BrandMark size={36} />
+      </Link>
+      <ul>
+        {RAIL.map((item) => {
+          const badge =
+            item.to === "/" ? pendingCount : item.to === "/feed" ? unread : 0;
+          return (
+            <li key={item.to} className={item.phone ? "on-phone" : "off-phone"}>
+              <NavLink to={item.to} end={item.end}>
+                <span className="rail-icon">
+                  <Icon name={item.icon} size={22} />
+                  {badge > 0 && (
+                    <span className="count" aria-hidden="true">
+                      {badge > 9 ? "9+" : badge}
+                    </span>
+                  )}
+                </span>
+                <span className="rail-label">{item.label}</span>
+                {badge > 0 && (
+                  <>
+                    {" "}
+                    <span className="sr-only">
+                      {item.to === "/"
+                        ? `${badge} por aprobar`
+                        : `${badge} sin leer`}
+                    </span>
+                  </>
+                )}
+              </NavLink>
+            </li>
+          );
+        })}
+      </ul>
+      {mock && (
+        <p className="mock-tag" title="Simulador: datos de demo">
+          Demo
+        </p>
+      )}
+    </nav>
+  );
+}
+
 export function Layout() {
-  const me = useMe();
   const { setMe } = useAuth();
   const navigate = useNavigate();
-  const { unread } = useAlerts();
   const api = useApi();
-  const { mock } = useRuntime();
   const { status } = useEvents();
-  usePageTitle(titleFor(useLocation().pathname));
-  const pending = useResource(
-    (signal) =>
-      unwrap(
-        api.GET("/plans", {
-          params: { query: { status: "pending", limit: 20 } },
-          signal,
-        }),
-      ),
-    [api],
-  );
-  useLive(
-    ["plan.created", "plan.updated", "local.plans"],
-    useCallback(() => pending.reload(), [pending.reload]),
-  );
-  const pendingCount = pending.data?.items.length ?? 0;
+  const path = useLocation().pathname;
+  usePageTitle(titleFor(path));
 
   // El worker cambia el registro de la CLABE: se recarga /me para mostrarlo.
   useLive(
@@ -83,70 +93,49 @@ export function Layout() {
     }, [api, setMe]),
   );
 
-  // Recién dada de alta: una sola vez, a «Deja lista tu cuenta».
-  const atHome = useLocation().pathname === "/";
+  // Recién dada de alta: una sola vez, la plática sigue con la cuenta y el calendario.
+  const atHome = path === "/";
   useEffect(() => {
-    if (atHome && takeOnboarding()) navigate("/listo", { replace: true });
+    if (atHome && takeOnboarding()) navigate("/bienvenida", { replace: true });
   }, [atHome, navigate]);
 
-  // En el teléfono la barra se desliza: la sección activa queda a la vista.
-  const path = useLocation().pathname;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al cambiar de sección.
-  useEffect(() => {
-    document
-      .querySelector<HTMLElement>(".side nav a.active")
-      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [path]);
+  const isChat = path === "/" || path === "/chat" || path === "/bienvenida";
 
   return (
-    <div className="app">
-      <a className="skip" href="#contenido">
-        Saltar al contenido
-      </a>
-      <aside className="side">
-        <div className="side-top">
-          <span className="brand">En Corto</span>
-          <span className={`live ${status}`} title="Eventos en vivo">
-            <span className="dot" aria-hidden="true" />
-            {LIVE_LABEL[status]}
-          </span>
+    <ThemeProvider>
+      <TeamProvider>
+        <div className="shell">
+          <a className="skip" href="#contenido">
+            Saltar al contenido
+          </a>
+          <Rail />
+          <div className="stage">
+            <header className="topbar">
+              <Link
+                to="/"
+                className="topbar-brand"
+                aria-label="En Corto, ir al chat"
+              >
+                <BrandMark size={30} />
+              </Link>
+              <TeamBar />
+              <span className={`live ${status}`} title="Eventos en vivo">
+                <span className="dot" aria-hidden="true" />
+                <span className="live-label">{LIVE_LABEL[status]}</span>
+              </span>
+            </header>
+            <main
+              className={isChat ? "main main-chat" : "main"}
+              id="contenido"
+              tabIndex={-1}
+            >
+              <CalendarProvider>
+                <Outlet />
+              </CalendarProvider>
+            </main>
+          </div>
         </div>
-        <p className="clinic">{me.profile?.clinic ?? "En Corto"}</p>
-        <Link to="/nuevo" className="btn primary new-action">
-          Nuevo
-        </Link>
-        <nav aria-label="Secciones">
-          <ul>
-            {NAV.map((item) => (
-              <li key={item.to}>
-                <NavLink to={item.to} end={item.end}>
-                  {item.label}
-                  {item.to === "/avisos" && unread > 0 && (
-                    <span className="count">
-                      <span aria-hidden="true">{unread}</span>
-                      <span className="sr-only">{unread} sin leer</span>
-                    </span>
-                  )}
-                  {item.to === "/planes" && pendingCount > 0 && (
-                    <span className="count">
-                      <span aria-hidden="true">{pendingCount}</span>
-                      <span className="sr-only">
-                        {pendingCount} por aprobar
-                      </span>
-                    </span>
-                  )}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        {mock && <p className="mock-tag">Simulador: datos de demo</p>}
-      </aside>
-      <main className="main" id="contenido" tabIndex={-1}>
-        <CalendarProvider>
-          <Outlet />
-        </CalendarProvider>
-      </main>
-    </div>
+      </TeamProvider>
+    </ThemeProvider>
   );
 }

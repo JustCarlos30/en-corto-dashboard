@@ -20,7 +20,7 @@ const agendaDays = (seen: Array<{ path: string; query: URLSearchParams }>) =>
 
 describe("Hoy: navegación de días", () => {
   it("arranca en hoy, con «Hoy» deshabilitado y un solo «Nuevo»", async () => {
-    const { seen } = await mountApp();
+    const { seen } = await mountApp({ path: "/agenda" });
     await tallyIs("Van 11 de 12");
     expect(agendaDays(seen)).toEqual([todayMx()]);
     expect(
@@ -31,7 +31,7 @@ describe("Hoy: navegación de días", () => {
   });
 
   it("día anterior y siguiente piden ese día y recalculan el conteo", async () => {
-    const { seen, runtime, user } = await mountApp();
+    const { seen, runtime, user } = await mountApp({ path: "/agenda" });
     await tallyIs("Van 11 de 12");
 
     await user.click(screen.getByRole("button", { name: "Día anterior" }));
@@ -60,7 +60,7 @@ describe("Hoy: navegación de días", () => {
   });
 
   it("«Hoy» regresa al día de hoy", async () => {
-    const { user } = await mountApp();
+    const { user } = await mountApp({ path: "/agenda" });
     await tallyIs("Van 11 de 12");
     await user.click(screen.getByRole("button", { name: "Día anterior" }));
     await screen.findByRole("heading", {
@@ -73,7 +73,7 @@ describe("Hoy: navegación de días", () => {
   });
 
   it("el selector de fecha salta a ese día", async () => {
-    const { seen } = await mountApp();
+    const { seen } = await mountApp({ path: "/agenda" });
     await tallyIs("Van 11 de 12");
     const target = shiftDay(todayMx(), 3);
     fireEvent.change(screen.getByLabelText("Ir a un día"), {
@@ -84,7 +84,7 @@ describe("Hoy: navegación de días", () => {
   });
 
   it("los eventos en vivo recargan el día elegido, no hoy", async () => {
-    const { seen, backend, user } = await mountApp();
+    const { seen, backend, user } = await mountApp({ path: "/agenda" });
     await tallyIs("Van 11 de 12");
     await user.click(screen.getByRole("button", { name: "Día anterior" }));
     const yesterday = shiftDay(todayMx(), -1);
@@ -110,7 +110,7 @@ describe("Hoy: navegación de días", () => {
 
 describe("Hoy: varios planes por aprobar", () => {
   it("cuenta los planes y dice cuál es un pedido de un paciente", async () => {
-    await mountApp({ path: "/" });
+    await mountApp({ path: "/agenda" });
     const link = await screen.findByRole("link", {
       name: /2 planes por aprobar/,
     });
@@ -123,7 +123,7 @@ describe("Hoy: servicio no disponible", () => {
   it("un 503 se muestra tranquilo, con reintento, no como un error genérico", async () => {
     let calls = 0;
     const { user } = await mountApp({
-      path: "/",
+      path: "/agenda",
       intercept: (req) => {
         if (new URL(req.url).pathname === "/v1/agenda") {
           calls += 1;

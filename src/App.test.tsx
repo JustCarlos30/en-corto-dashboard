@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import viteConfig from "../vite.config";
@@ -45,10 +45,23 @@ describe("dashboard con el simulador", () => {
     );
     await user.click(screen.getByRole("button", { name: "Entrar" }));
 
-    expect(await screen.findByText("Hoy", { selector: "h1" })).toBeTruthy();
-    const tally = await screen.findByText(/Van/);
-    expect(tally.textContent).toBe("Van 11 de 12");
+    // La casa es el chat con tu equipo; el día en corto va al lado.
+    expect(
+      await screen.findByRole("heading", { name: "Chat con tu equipo" }),
+    ).toBeTruthy();
+    expect(await screen.findByText("Van 11 de 12")).toBeTruthy();
     expect(screen.getByText("$6,050")).toBeTruthy();
+    // La agenda del día sigue a un clic, desde «Más».
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Secciones" })).getByRole(
+        "link",
+        { name: /^Más/ },
+      ),
+    );
+    await user.click(await screen.findByRole("link", { name: /^Agenda/ }));
+    expect(await screen.findByText("Hoy", { selector: "h1" })).toBeTruthy();
+    const tally = await screen.findByText(/^Van/, { selector: ".tally *" });
+    expect(tally.textContent).toBe("Van 11 de 12");
     // Luis mandó captura: sigue pendiente.
     const luis = screen.getByText("Luis Peña").closest("a");
     expect(luis?.textContent).toContain("Pendiente");

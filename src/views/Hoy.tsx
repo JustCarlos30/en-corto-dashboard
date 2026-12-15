@@ -45,7 +45,8 @@ function FirstSteps() {
             propone el cobro; tú apruebas.
           </li>
           <li>
-            Revisa tu <Link to="/listo">cuenta bancaria y tu calendario</Link>.
+            Revisa tu{" "}
+            <Link to="/conectores">cuenta bancaria y tu calendario</Link>.
           </li>
           <li>
             Opcional: define <Link to="/alma">el alma de tu equipo</Link>, cómo
@@ -115,6 +116,9 @@ export function Hoy() {
     <section aria-labelledby="t-hoy">
       <PageHeader title={isToday ? "Hoy" : formatDate(day)}>
         {isToday && <span className="muted">{formatDate(day)}</span>}
+        <Link className="btn primary small" to="/nuevo">
+          Nuevo
+        </Link>
       </PageHeader>
       <h2 id="t-hoy" className="sr-only">
         {isToday ? "Agenda de hoy" : `Agenda del ${formatDate(day)}`}

@@ -188,7 +188,7 @@ describe("Nuevo: recordatorio y asistencia", () => {
   });
 
   it("recordatorio desde Hoy: lleva a Por aprobar con el paso", async () => {
-    const { user } = await mountApp({ path: "/" });
+    const { user } = await mountApp({ path: "/agenda" });
     await user.click(
       await screen.findByRole("link", { name: "Recordar el pago a Luis Peña" }),
     );

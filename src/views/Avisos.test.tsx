@@ -1,4 +1,4 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { unwrap } from "../api/client";
 import { todayMx } from "../lib/format";
@@ -25,13 +25,27 @@ describe("Avisos de pacientes", () => {
   it("cuenta lo no leído en el menú y lo muestra con nombre humano", async () => {
     const { user, backend, runtime } = await mountApp({ path: "/" });
     const luis = await chargeOf(runtime, "Luis Peña");
-    await screen.findByRole("link", { name: "Avisos" });
+    const rail = await screen.findByRole("navigation", { name: "Secciones" });
     await screen.findByText("En vivo");
     await act(async () => backend.patientAlert(luis.id, "patient_message"));
-    const nav = await screen.findByRole("link", { name: /Avisos/ });
-    expect(await within(nav).findByText("1 sin leer")).toBeTruthy();
+    // El contador vive en el Feed, donde cae todo.
+    const feedLink = await within(rail).findByRole("link", { name: /^Feed/ });
+    expect(await within(feedLink).findByText("1 sin leer")).toBeTruthy();
 
-    await user.click(nav);
+    await user.click(feedLink);
+    const feed = await screen.findByRole("list", { name: "Lo que ha caído" });
+    expect(
+      (
+        await within(feed).findByRole("link", { name: "Luis Peña te escribió" })
+      ).getAttribute("href"),
+    ).toBe(`/cobros/${luis.id}`);
+    await waitFor(() =>
+      expect(within(feedLink).queryByText(/sin leer/)).toBeNull(),
+    );
+
+    // El detalle con «Escribirle» sigue en Avisos.
+    await user.click(within(rail).getByRole("link", { name: /^Más/ }));
+    await user.click(await screen.findByRole("link", { name: /^Avisos/ }));
     const list = await screen.findByRole("list", {
       name: "Avisos de esta sesión",
     });
@@ -46,12 +60,6 @@ describe("Avisos de pacientes", () => {
         .getByRole("link", { name: "Escribirle" })
         .getAttribute("href"),
     ).toBe(`/nuevo?tipo=mensaje&paciente=${luis.patient.id}`);
-    // Ya se vio: el contador se apaga.
-    expect(
-      within(screen.getByRole("link", { name: /Avisos/ })).queryByText(
-        /sin leer/,
-      ),
-    ).toBeNull();
   });
 
   it("un cambio de cita con plan lleva al plan; sin plan, a escribirle", async () => {
