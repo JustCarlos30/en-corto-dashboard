@@ -14,12 +14,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Manda un código de 6 dígitos por WhatsApp al teléfono.
-         * @description Siempre responde 202 aunque el teléfono no tenga cuenta (no revela si
+         * Solo preview: código de 6 dígitos para entrar (pruebas).
+         * @description **Solo con TEMPLATE_TEST_MODE=preview** (D19): el api genera el código,
+         *     lo escribe en el log y lo devuelve en `testCode`; no sale por WhatsApp.
+         *     En live responde siempre 410 `otp_disabled`: se entra con Google
+         *     (`GET /login/start` o `POST /login/start` y
+         *     `POST /v1/auth/google/exchange`).
+         *     Siempre responde 202 aunque el teléfono no tenga cuenta (no revela si
          *     existe). Límite: 1 código por minuto y 5 por hora por teléfono; 20 por
-         *     hora por IP. Lo manda el worker con la plantilla de autenticación de
-         *     WhatsApp. Con TEMPLATE_TEST_MODE=preview no sale por WhatsApp: el api lo
-         *     genera, lo escribe en el log y lo devuelve en `testCode`.
+         *     hora por IP.
          */
         post: operations["requestOtp"];
         delete?: never;
@@ -38,13 +41,46 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Canjea el código por un par de tokens.
-         * @description Con cuenta activa abre una sesión `operator`; si el teléfono no tiene
+         * Solo preview: canjea el código por un par de tokens.
+         * @description Solo con TEMPLATE_TEST_MODE=preview; en live, 410 `otp_disabled`.
+         *     Con cuenta activa abre una sesión `operator`; si el teléfono no tiene
          *     cuenta, crea o reutiliza el prospecto y abre una sesión `signup` que
          *     solo puede usar /signup, /auth/logout y /auth/sessions.
          *     5 intentos por código; después hay que pedir otro.
          */
         post: operations["verifyOtp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/google/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Canjea el código de un solo uso de Entrar con Google por tokens.
+         * @description Entrar con Google (D19). El callback `GET /login/callback` (fuera de
+         *     /v1) deja un código de 43 caracteres, válido 60 s y de un solo uso:
+         *     el dashboard lo recibe en `/app/#login=ok&code=…` y la app en
+         *     `encorto://login?code=…`. Si el viaje empezó con
+         *     `GET /login/start?client=app&challenge=…`, hay que mandar el
+         *     `verifier` cuyo BASE64URL(SHA-256) es ese `challenge`; si empezó en
+         *     el dashboard (`POST /login/start`), no se manda `verifier`.
+         *     Cuenta con operadora activa → sesión `operator`. Cuenta de Google
+         *     nueva (con alta abierta) → sesión `signup`, igual que un teléfono
+         *     nuevo: solo /signup, /auth/logout y /auth/sessions hasta confirmar.
+         *     Cualquier falla (código vencido, usado, desconocido, verificador
+         *     equivocado u operadora retirada) es 401 `unauthorized`: volver a
+         *     entrar con Google. Tope: 30 por minuto por IP.
+         */
+        post: operations["exchangeGoogleLogin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -131,7 +167,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Borrador del alta del teléfono verificado. */
+        /** Borrador del alta (teléfono o cuenta de Google sin cuenta). */
         get: operations["getSignupDraft"];
         /** Guarda el borrador validado (mismo parser que el alta por chat). */
         put: operations["putSignupDraft"];
@@ -530,6 +566,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/soul": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alma del equipo — cómo trabaja y habla el consultorio.
+         * @description Una por consultorio (D18). Si nunca se ha guardado, responde los valores
+         *     por omisión con `updatedAt: null`. El asistente la recibe en cada turno
+         *     como preferencia de la operadora: tono de sus respuestas, trato y
+         *     presentación en los textos que propone para pacientes (paso `Mensaje`)
+         *     y reglas de trabajo al proponer. No cambia ninguna garantía: nada se
+         *     ejecuta sin aprobar, ni cobros y su verificación, consentimiento, BAJA,
+         *     ventana de 24 h, plantillas de WhatsApp o topes.
+         */
+        get: operations["getSoul"];
+        /**
+         * Reemplaza el alma del equipo (los cuatro campos).
+         * @description Reemplazo completo: los cuatro campos son obligatorios. Los campos
+         *     extra se ignoran (se puede mandar de vuelta lo que dio el GET, con
+         *     `updatedAt`). `introduction` y `rules` se guardan sin espacios al
+         *     inicio ni al final y `rules` con `\n` entre líneas (`\r\n` se
+         *     normaliza). Los largos cuentan caracteres (code points), no unidades
+         *     UTF-16. No emite evento por `/events`.
+         */
+        put: operations["updateSoul"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/connections": {
         parameters: {
             query?: never;
@@ -708,7 +779,7 @@ export interface components {
         Error: {
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "unauthorized" | "forbidden" | "signup_required" | "not_found" | "method_not_allowed" | "conflict" | "payload_too_large" | "unsupported_media_type" | "unprocessable" | "rate_limited" | "not_implemented" | "unavailable";
+                code: "bad_request" | "unauthorized" | "forbidden" | "signup_required" | "not_found" | "method_not_allowed" | "conflict" | "otp_disabled" | "payload_too_large" | "unsupported_media_type" | "unprocessable" | "rate_limited" | "not_implemented" | "unavailable";
                 message: string;
             };
         };
@@ -729,7 +800,7 @@ export interface components {
             /** Format: date-time */
             refreshExpiresAt: string;
             /**
-             * @description `signup` = teléfono verificado sin cuenta: ir a /signup.
+             * @description `signup` = teléfono o cuenta de Google sin cuenta activa: ir a /signup.
              * @enum {string}
              */
             scope: "signup" | "operator";
@@ -772,7 +843,11 @@ export interface components {
         Me: {
             operatorId: string;
             businessId: string;
-            phone: components["schemas"]["Phone"];
+            /**
+             * @description null si la operadora entró con Google sin teléfono verificado (D19):
+             *     cuenta abierta con Google o fija de BUSINESS_OPERATOR_EMAILS.
+             */
+            phone: components["schemas"]["Phone"] | null;
             profile?: {
                 name: string;
                 clinic: string;
@@ -934,6 +1009,44 @@ export interface components {
             /** Format: date-time */
             approvedAt: string;
         };
+        /**
+         * @description Cómo trabaja y habla el equipo del consultorio (D18). Es preferencia
+         *     de la operadora para el asistente, no una regla del sistema.
+         */
+        SoulInput: {
+            /**
+             * @description Tono del asistente y de los textos que propone.
+             * @default cercana
+             * @enum {string}
+             */
+            voice: "cercana" | "formal" | "directa";
+            /**
+             * @description Cómo se le habla al paciente. Con la operadora el asistente siempre tutea.
+             * @default tu
+             * @enum {string}
+             */
+            treatment: "tu" | "usted";
+            /**
+             * @description Cómo se presenta el consultorio ante el paciente. Una línea, sin caracteres de control.
+             * @default
+             * @example Le escribe el consultorio de nutrición de la Dra. Ana.
+             */
+            introduction: string;
+            /**
+             * @description Reglas de trabajo en texto libre, una por línea (`\n`). Sin otros caracteres de control.
+             * @default
+             * @example No agendo domingos
+             *     Pido anticipo de 200
+             */
+            rules: string;
+        };
+        Soul: components["schemas"]["SoulInput"] & {
+            /**
+             * Format: date-time
+             * @description null si nunca se ha guardado (se devuelven los valores por omisión).
+             */
+            updatedAt: string | null;
+        };
         Connection: {
             /** @enum {string} */
             provider: "google-calendar";
@@ -1065,7 +1178,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Teléfono verificado sin cuenta activa (`signup_required`). */
+        /** @description Teléfono o cuenta de Google sin cuenta activa (`signup_required`). */
         SignupRequired: {
             headers: {
                 [name: string]: unknown;
@@ -1085,6 +1198,30 @@ export interface components {
         };
         /** @description Datos inválidos; `message` dice cuál, en palabras de la operadora. */
         Unprocessable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /**
+         * @description El servidor no puede leer o guardar este recurso ahora (p. ej. sin
+         *     permisos en la base de datos). Reintentar más tarde.
+         */
+        Unavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /**
+         * @description En live el código por WhatsApp no es una forma de entrar
+         *     (`otp_disabled`, D19): entrar con Google.
+         */
+        OtpDisabled: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1147,6 +1284,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            410: components["responses"]["OtpDisabled"];
             429: components["responses"]["RateLimited"];
         };
     };
@@ -1186,7 +1324,49 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            410: components["responses"]["OtpDisabled"];
             429: components["responses"]["RateLimited"];
+        };
+    };
+    exchangeGoogleLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    /** @description Solo la app (PKCE S256 del cliente, RFC 7636). */
+                    verifier?: string;
+                    deviceLabel?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sesión abierta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            /** @description Entrar con Google no está configurado en este servidor. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     refreshSession: {
@@ -1962,6 +2142,67 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getSoul: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alma del consultorio. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Soul"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateSoul: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoulInput"];
+            };
+        };
+        responses: {
+            /** @description Alma guardada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Soul"];
+                };
+            };
+            /**
+             * @description Cuerpo inválido: JSON mal formado, un campo falta, un enum no
+             *     coincide, un texto pasa su largo o lleva caracteres de control.
+             *     `message` dice cuál.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
         };
     };
     listConnections: {

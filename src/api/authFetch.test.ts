@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAuthClient } from "./authFetch";
 import { createApi, unwrap } from "./client";
-import { DEMO_CODE, DEMO_PHONE } from "./mock/seed";
+import { DEMO_PHONE, googleCodeForPhone } from "./mock/seed";
 import { createMockBackend } from "./mock/server";
 import { TokenStore } from "./tokens";
 import type { TokenPair } from "./types";
@@ -92,12 +92,18 @@ describe("cliente con sesión (bearer)", () => {
       fetch: server.fetch as typeof fetch,
     });
     await client.fetch(`${BASE}/me`);
-    await client.fetch(`${BASE}/auth/otp`, { method: "POST", body: "{}" });
+    await client.fetch(`${BASE}/auth/google/exchange`, {
+      method: "POST",
+      body: "{}",
+    });
     expect(server.calls[0]).toEqual({
       path: "/me",
       auth: `Bearer ${tok("a")}`,
     });
-    expect(server.calls[1]).toEqual({ path: "/auth/otp", auth: null });
+    expect(server.calls[1]).toEqual({
+      path: "/auth/google/exchange",
+      auth: null,
+    });
   });
 
   it("ante un 401 rota el refresh una vez y reintenta con el access nuevo", async () => {
@@ -230,10 +236,9 @@ describe("contra el simulador del contrato", () => {
     });
     const api = createApi(BASE, auth.fetch);
 
-    await unwrap(api.POST("/auth/otp", { body: { phone: DEMO_PHONE } }));
     const first = await unwrap(
-      api.POST("/auth/otp/verify", {
-        body: { phone: DEMO_PHONE, code: DEMO_CODE },
+      api.POST("/auth/google/exchange", {
+        body: { code: googleCodeForPhone(DEMO_PHONE) },
       }),
     );
     tokens.set(first);
@@ -258,7 +263,7 @@ describe("contra el simulador del contrato", () => {
     backend.stop();
   });
 
-  it("un teléfono sin cuenta abre sesión signup, limitada a /signup", async () => {
+  it("una cuenta de Google nueva abre sesión signup, limitada a /signup", async () => {
     const backend = createMockBackend({ payEveryMs: 0 });
     const tokens = new TokenStore(memoryStorage());
     const auth = createAuthClient({
@@ -267,10 +272,9 @@ describe("contra el simulador del contrato", () => {
       fetch: backend.fetch as typeof fetch,
     });
     const api = createApi(BASE, auth.fetch);
-    await unwrap(api.POST("/auth/otp", { body: { phone: "5599998888" } }));
     const signup = await unwrap(
-      api.POST("/auth/otp/verify", {
-        body: { phone: "5599998888", code: DEMO_CODE },
+      api.POST("/auth/google/exchange", {
+        body: { code: googleCodeForPhone("5599998888") },
       }),
     );
     tokens.set(signup);

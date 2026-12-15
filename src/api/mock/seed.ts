@@ -1,6 +1,7 @@
 // Datos de demo del simulador: los mismos de la landing (Mariana, nutrióloga;
 // 12 citas de $550, 11 pagadas y falta Luis Peña; hay otro Luis, Ramírez).
 
+import { googleCodeFor, MOCK_GOOGLE_OPERATOR } from "../../auth/mockGoogle";
 import { formatDate, shiftDay, todayMx } from "../../lib/format";
 import { DEFAULT_SOUL } from "../../lib/soul";
 import type {
@@ -17,7 +18,11 @@ import type {
 } from "../types";
 
 export const DEMO_PHONE = "5512345678";
-export const DEMO_CODE = "123456";
+
+/** Código de Google del simulador para la cuenta de ese teléfono (pruebas). */
+export function googleCodeForPhone(phone: string): string {
+  return phone === DEMO_PHONE ? MOCK_GOOGLE_OPERATOR : googleCodeFor(phone);
+}
 const PRICE = 55_000;
 
 const at = (day: string, hhmm: string) => `${day}T${hhmm}:00-06:00`;

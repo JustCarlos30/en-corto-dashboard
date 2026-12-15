@@ -520,3 +520,41 @@ describe("Ajustes: confirmar antes de borrar", () => {
     );
   });
 });
+
+describe("Ajustes con una cuenta de solo Google (sin teléfono)", () => {
+  const me = {
+    operatorId: "op_g",
+    businessId: "biz_g",
+    phone: null,
+    channel: "en-corto",
+    profile: {
+      name: "Ana",
+      clinic: "Consultorio Ana",
+      priceMinor: 50_000,
+      depositMinor: 0,
+      clabeMasked: "•••• 9719",
+      holder: "Ana Pérez",
+    },
+  };
+
+  it.each([
+    ["con perfil", me],
+    ["de plataforma, sin perfil", { ...me, profile: null }],
+  ])("%s: no muestra teléfono ni «null» y no falla", async (_name, body) => {
+    await mountApp({
+      path: "/ajustes",
+      intercept: (req) =>
+        new URL(req.url).pathname === "/v1/me"
+          ? new Response(JSON.stringify(body), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            })
+          : undefined,
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Ajustes" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Teléfono \(tu cuenta\)/)).toBe(null);
+    expect(document.body.textContent).not.toMatch(/null/);
+  });
+});

@@ -31,7 +31,7 @@ export interface AuthClient {
   refresh: () => Promise<boolean>;
 }
 
-const PUBLIC_PATHS = ["/auth/otp", "/auth/otp/verify", "/auth/refresh"];
+const PUBLIC_PATHS = ["/auth/google/exchange", "/auth/refresh"];
 
 export function createAuthClient(options: AuthClientOptions): AuthClient {
   const {

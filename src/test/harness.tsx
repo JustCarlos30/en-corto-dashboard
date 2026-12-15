@@ -7,7 +7,7 @@ import { vi } from "vitest";
 import { App, routerBasename } from "../App";
 import { createAuthClient } from "../api/authFetch";
 import { createApi } from "../api/client";
-import { DEMO_CODE, DEMO_PHONE } from "../api/mock/seed";
+import { DEMO_PHONE, googleCodeForPhone } from "../api/mock/seed";
 import { createMockBackend, type MockBackend } from "../api/mock/server";
 import { TokenStore } from "../api/tokens";
 import type { TokenPair } from "../api/types";
@@ -24,7 +24,7 @@ interface SeenRequest {
 }
 
 export interface MountOptions {
-  /** Teléfono con el que entra (un número sin cuenta abre el alta). */
+  /** Cuenta con la que entra (teléfono de demo; otro valor abre el alta). */
   phone?: string;
   /** Ruta dentro del dashboard, p. ej. «/nuevo?tipo=recordar». */
   path?: string;
@@ -75,15 +75,10 @@ export async function mountApp(options: MountOptions = {}) {
   };
 
   const phone = options.phone ?? DEMO_PHONE;
-  await backend.fetch(`${TEST_BASE}/auth/otp`, {
+  const login = await backend.fetch(`${TEST_BASE}/auth/google/exchange`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ phone }),
-  });
-  const login = await backend.fetch(`${TEST_BASE}/auth/otp/verify`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ phone, code: DEMO_CODE }),
+    body: JSON.stringify({ code: googleCodeForPhone(phone) }),
   });
   const pair = (await login.json()) as TokenPair;
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createApi, unwrap } from "./client";
-import { DEMO_CODE, DEMO_PHONE, emptySeed, seed } from "./mock/seed";
+import { DEMO_PHONE, emptySeed, googleCodeForPhone, seed } from "./mock/seed";
 import { createMockBackend, type MockBackend } from "./mock/server";
 
 const BASE = "https://api.test/v1";
@@ -19,8 +19,9 @@ async function client(phone = DEMO_PHONE) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-  await post("/auth/otp", { phone });
-  const login = await post("/auth/otp/verify", { phone, code: DEMO_CODE });
+  const login = await post("/auth/google/exchange", {
+    code: googleCodeForPhone(phone),
+  });
   const { accessToken } = (await login.json()) as { accessToken: string };
   const api = createApi(BASE, (req) => {
     req.headers.set("authorization", `Bearer ${accessToken}`);

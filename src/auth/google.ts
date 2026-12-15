@@ -1,46 +1,70 @@
-// Entrar con Google (ADR 0020 del backend), solo para cuentas ya vinculadas:
+// Entrar con Google (D19 del backend): es la única forma de entrar.
 // POST /login/start (mismo origen) → { url } de Google → navegar. Con
-// `return: "app"` el callback vuelve a /app/ (o /app/#login=…).
+// `return: "app"` el callback vuelve a /app/#login=ok&code=… (o #login=<motivo>)
+// y el código se canjea en POST /v1/auth/google/exchange (ver AuthProvider).
 
 /** Lo que el servidor manda al volver de Google (#login=…); nunca un secreto. */
 const LOGIN_OUTCOMES: Record<string, string> = {
-  "revisa-whatsapp":
-    "Esa cuenta de Google todavía no está vinculada. Si te escribimos por WhatsApp para confirmarla, responde ahí; si no, entra con tu número y tu código.",
-  // El servidor del camino único ya no confirma por WhatsApp: manda esto.
   "no-vinculada":
-    "Esa cuenta de Google no está vinculada a ninguna cuenta de En Corto. Entra con tu número y tu código.",
-  "sin-vincular":
-    "Esa cuenta de Google no está vinculada a ninguna cuenta de En Corto. Entra con tu número y tu código.",
-  "ya-vinculada":
-    "Esa cuenta de Google ya está vinculada a otra operadora. Usa otra cuenta.",
+    "Esa cuenta de Google no tiene acceso a En Corto. Prueba con otra cuenta.",
   "sin-verificar":
     "Tu correo de Google no está verificado. Verifícalo en Google o usa otra cuenta.",
-  vencido: "El intento venció o volvió en otro navegador. Vuelve a intentarlo.",
-  error: "Google no completó el inicio de sesión. Vuelve a intentarlo.",
+  vencido: "Se venció el intento. Entra de nuevo.",
+  error: "Google no completó el inicio de sesión. Entra de nuevo.",
   limite: "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
 };
 
-/** Mensaje para un resultado; con código, la confirmación de WhatsApp debe traer el mismo. */
-export function outcomeMessage(outcome: string, code?: string): string | null {
-  if (outcome === "revisa-whatsapp" && code)
-    return `Te escribimos por WhatsApp para confirmar tu cuenta de Google. Responde ahí solo si el código del mensaje es ${code}; si no, entra con tu número y tu código.`;
-  return Object.hasOwn(LOGIN_OUTCOMES, outcome)
-    ? (LOGIN_OUTCOMES[outcome] ?? null)
-    : null;
-}
+/** Cuando el servidor manda un motivo que esta versión no conoce. */
+const UNKNOWN_OUTCOME = LOGIN_OUTCOMES.error as string;
+
+export const GOOGLE_UNAVAILABLE =
+  "Entrar con Google no está disponible en este servidor por ahora.";
+
+export type LoginReturn =
+  | { kind: "code"; code: string }
+  | { kind: "outcome"; message: string };
 
 /**
- * Lee `#login=<resultado>[&codigo=NNNN]`, limpia el hash y devuelve el mensaje.
- * Un hash ajeno no se toca.
+ * Lee `#login=…` al volver de Google y borra el hash enseguida (el código es
+ * de un solo uso y no debe quedarse en la barra ni en el historial). Un hash
+ * ajeno no se toca.
  */
-export function takeLoginOutcome(
+export function takeLoginReturn(
   loc: Pick<Location, "hash" | "pathname" | "search"> = window.location,
   hist: Pick<History, "replaceState"> = window.history,
-): string | null {
-  const match = /^#login=([a-z-]+)(?:&codigo=(\d{4}))?$/.exec(loc.hash);
+): LoginReturn | null {
+  const match = /^#login=([a-z-]+)(?:&code=([A-Za-z0-9_-]{43}))?$/.exec(
+    loc.hash,
+  );
   if (!match) return null;
   hist.replaceState(null, "", `${loc.pathname}${loc.search}`);
-  return outcomeMessage(match[1] ?? "", match[2]);
+  const [, outcome = "", code] = match;
+  if (outcome === "ok" && code) return { kind: "code", code };
+  const known = Object.hasOwn(LOGIN_OUTCOMES, outcome)
+    ? LOGIN_OUTCOMES[outcome]
+    : undefined;
+  return { kind: "outcome", message: known ?? UNKNOWN_OUTCOME };
+}
+
+function waitText(seconds: number | undefined): string {
+  return seconds && Number.isSafeInteger(seconds) && seconds > 0
+    ? `${seconds} segundos`
+    : "un minuto";
+}
+
+/** Mensaje cuando el canje del código falla (HTTP `status`; 0 = sin red). */
+export function exchangeFailureMessage(
+  status: number,
+  retryAfter?: number,
+): string {
+  if (status === 0)
+    return "No pudimos conectar con En Corto. Revisa tu internet y entra de nuevo.";
+  if (status === 401 || status === 400)
+    return "Se venció el intento. Entra de nuevo.";
+  if (status === 429)
+    return `Demasiados intentos. Espera ${waitText(retryAfter)} y vuelve a intentarlo.`;
+  if (status === 501) return GOOGLE_UNAVAILABLE;
+  return "Algo falló de nuestro lado. Entra de nuevo en un momento.";
 }
 
 export interface GoogleDeps {
@@ -64,16 +88,10 @@ export async function startGoogleLogin(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ return: "app" }),
     });
-    if (response.status === 429) {
-      const seconds = Number(response.headers.get("retry-after"));
-      const wait =
-        Number.isSafeInteger(seconds) && seconds > 0
-          ? `${seconds} segundos`
-          : "un minuto";
-      return `Demasiados intentos. Espera ${wait} y vuelve a intentarlo.`;
-    }
-    if (response.status === 404)
-      return "Entrar con Google no está activado en este consultorio.";
+    if (response.status === 429)
+      return `Demasiados intentos. Espera ${waitText(Number(response.headers.get("retry-after")))} y vuelve a intentarlo.`;
+    if (response.status === 404 || response.status === 501)
+      return GOOGLE_UNAVAILABLE;
     if (!response.ok) throw new Error();
     const { url } = (await response.json()) as { url?: unknown };
     if (

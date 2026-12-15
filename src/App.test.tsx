@@ -21,7 +21,7 @@ describe("ruta base", () => {
 });
 
 describe("dashboard con el simulador", () => {
-  it("entra con código por WhatsApp y muestra el día con lo confirmado por el banco", async () => {
+  it("entra con Google y muestra el día con lo confirmado por el banco", async () => {
     const runtime = await createRuntime();
     expect(runtime.mock).toBe(true);
     render(
@@ -32,18 +32,9 @@ describe("dashboard con el simulador", () => {
       </RuntimeContext.Provider>,
     );
     const user = userEvent.setup();
-    await user.type(
-      await screen.findByLabelText("Teléfono (10 dígitos)"),
-      "55 1234 5678",
-    );
     await user.click(
-      screen.getByRole("button", { name: "Mandarme el código" }),
+      await screen.findByRole("button", { name: "Entrar con Google" }),
     );
-    await user.type(
-      await screen.findByLabelText("Código de 6 dígitos"),
-      "123456",
-    );
-    await user.click(screen.getByRole("button", { name: "Entrar" }));
 
     // La casa es el chat con tu equipo; el día en corto va al lado.
     expect(
