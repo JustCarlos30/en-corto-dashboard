@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { errorMessage, unwrap } from "../api/client";
+import { useLocation } from "react-router";
+import { ApiError, errorMessage, unwrap } from "../api/client";
 import type { Plan, PlanStep } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
+import { AgentTag } from "../components/AgentAvatar";
 import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
 import { useEvents, useLive } from "../events/EventsProvider";
+import { AGENT_FOR_MISSING, agentForStep } from "../lib/agents";
 import { formatDateTime, relativeMinutes } from "../lib/format";
 import {
   approvalBody,
@@ -24,6 +27,7 @@ const KIND: Record<PlanStep["kind"], string> = {
   patient: "Paciente",
   remember: "Recordar",
   event: "Calendario",
+  message: "Mensaje",
 };
 
 const STEP_STATE: Record<PlanStep["state"], string> = {
@@ -40,15 +44,48 @@ const PLAN_STATUS: Record<Plan["status"], string> = {
   expired: "Venció",
 };
 
+/** Un cobro «hecho» solo quedó mandado: el dinero cuenta cuando el banco confirma. */
+function stepStateLabel(step: PlanStep): string {
+  if (
+    step.state === "done" &&
+    (step.kind === "charge" || step.kind === "chargeNew")
+  )
+    return "Mandado, esperando al banco";
+  return STEP_STATE[step.state];
+}
+
+/** Lo que el worker avisó: «⚠️ …» se resalta (se hizo a medias o no se hizo). */
+function StepResult({ step }: { step: PlanStep }) {
+  if (!step.result) return null;
+  const text = step.result.replace(/\*/g, "");
+  const warn = text.includes("⚠️");
+  return (
+    <span
+      className={warn ? "step-result warn" : "muted small"}
+      role={warn ? "note" : undefined}
+    >
+      {text}
+    </span>
+  );
+}
+
 function StepBody({ step }: { step: PlanStep }) {
+  const agent = agentForStep(step);
   return (
     <span className="step-body">
-      <span className="muted small">
-        {step.n}. {KIND[step.kind]}
-        {step.state !== "pending" && ` · ${STEP_STATE[step.state]}`}
+      <span className="step-meta">
+        <span className="muted small">
+          {step.n}. {KIND[step.kind]}
+          {step.state !== "pending" && ` · ${stepStateLabel(step)}`}
+        </span>
+        <span className="sr-only">
+          {step.state === "pending" ? "Lo propone" : "Lo propuso"}
+        </span>
+        <AgentTag agent={agent.id} />
       </span>
-      <span>{step.summary}</span>
-      {step.result && <span className="muted small">{step.result}</span>}
+      {/* El servidor escribe el resumen con *negritas* de chat. */}
+      <span>{step.summary.replace(/\*/g, "").replace(/^💸\s*/u, "")}</span>
+      <StepResult step={step} />
     </span>
   );
 }
@@ -65,10 +102,13 @@ function useNow(intervalMs = 15_000): number {
 export function PlanCard({
   plan,
   onDone,
+  onStale,
   running = false,
 }: {
   plan: Plan;
   onDone: (plan: Plan | null) => void;
+  /** 409: venció, ya se decidió o lo reemplazó otro; hay que recargar. */
+  onStale?: () => void;
   /** Aprobado; el worker sigue ejecutando hasta `plan.updated`. */
   running?: boolean;
 }) {
@@ -94,10 +134,19 @@ export function PlanCard({
       );
       onDone(result.plan);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(staleOr(cause));
     } finally {
       setBusy(null);
     }
+  }
+
+  /** 409 = el plan ya no está pendiente: se dice y se recarga la lista. */
+  function staleOr(cause: unknown): string {
+    if (cause instanceof ApiError && cause.status === 409) {
+      onStale?.();
+      return "Este plan ya no se puede decidir: venció, ya se decidió o lo reemplazó uno nuevo. Actualicé la lista.";
+    }
+    return errorMessage(cause);
   }
 
   async function reject() {
@@ -109,7 +158,7 @@ export function PlanCard({
       );
       onDone(null);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(staleOr(cause));
     } finally {
       setBusy(null);
     }
@@ -121,21 +170,30 @@ export function PlanCard({
       <header className="plan-hdr">
         <h2 id={titleId}>
           {plan.source === "patient"
-            ? "Pedido de paciente"
+            ? "Un paciente pide cambiar su cita"
             : plan.source === "app"
-              ? "Plan desde la app"
-              : "Plan del asistente"}
+              ? "Lo que pediste tú"
+              : "Tu equipo propone"}
         </h2>
         <span className={open ? "badge warn" : "badge muted"}>
           {running
             ? "Ejecutando…"
             : open
               ? `Vence ${relativeMinutes(plan.expiresAt, now)}`
-              : PLAN_STATUS[
-                  plan.status === "pending" ? "expired" : plan.status
-                ]}
+              : plan.status === "expired" &&
+                  new Date(plan.expiresAt).getTime() > now
+                ? "Reemplazado por un plan nuevo"
+                : PLAN_STATUS[
+                    plan.status === "pending" ? "expired" : plan.status
+                  ]}
         </span>
       </header>
+      {plan.source === "patient" && (
+        <p className="muted small">
+          Lo pidió el paciente por WhatsApp. Si lo apruebas, la cita cambia. Si
+          lo rechazas o vence, la cita sigue igual y el paciente lo sabe.
+        </p>
+      )}
       <fieldset className="steps" disabled={!open || busy !== null}>
         <legend className="sr-only">Pasos del plan</legend>
         {plan.steps.map((step) => {
@@ -163,7 +221,9 @@ export function PlanCard({
       </fieldset>
       {plan.missing && plan.missing.length > 0 && (
         <div className="missing">
-          <p className="small strong">Me falta para cobrar</p>
+          <p className="small strong">
+            Qué falta para seguir <AgentTag agent={AGENT_FOR_MISSING} />
+          </p>
           <ul>
             {plan.missing.map((m) => (
               <li key={m.query} className="small">
@@ -222,6 +282,9 @@ export function PlanCard({
 export function Planes() {
   const api = useApi();
   const { emit } = useEvents();
+  const justProposed = Boolean(
+    (useLocation().state as { nuevo?: string } | null)?.nuevo,
+  );
   const [tab, setTab] = useState<"pending" | "history">("pending");
   const [finished, setFinished] = useState<Plan | null>(null);
   const plans = useResource(
@@ -320,7 +383,8 @@ export function Planes() {
       <PageHeader title="Planes" />
       <p className="muted lead">
         Nada que mueva dinero o le escriba a un paciente sale sin tu aprobación.
-        Revisa los pasos y aprueba todos o solo algunos.
+        Revisa los pasos y aprueba todos o solo algunos. Puede haber varios
+        planes a la vez: el tuyo y los cambios de cita que piden tus pacientes.
       </p>
       <div className="tabs" role="group" aria-label="Qué planes ver">
         <button
@@ -339,14 +403,24 @@ export function Planes() {
         </button>
       </div>
 
+      {justProposed && tab === "pending" && !finished && (
+        <p className="notice" role="status">
+          Plan listo. Revisa los pasos y apruébalo: no se manda nada sin tu sí.
+        </p>
+      )}
       {finished && tab === "pending" && (
         <div className="card result" role="status">
           <p className="strong">Plan aprobado</p>
           <ul>
             {finished.steps.map((s) => (
-              <li key={s.n} className="small">
+              <li
+                key={s.n}
+                className={
+                  s.result?.includes("⚠️") ? "small step-result warn" : "small"
+                }
+              >
                 {s.n}. {STEP_STATE[s.state]}
-                {s.result ? ` · ${s.result}` : ""}
+                {s.result ? ` · ${s.result.replace(/\*/g, "")}` : ""}
               </li>
             ))}
           </ul>
@@ -361,12 +435,12 @@ export function Planes() {
         <Empty
           title={
             tab === "pending"
-              ? "No hay planes por aprobar."
-              : "Todavía no hay planes anteriores."
+              ? "No hay nada por aprobar."
+              : "Todavía no hay nada anterior."
           }
         >
           {tab === "pending" &&
-            "Cuando le pidas algo al asistente, el plan llega aquí antes de hacer nada."}
+            "Cuando le pidas algo a tu equipo o prepares algo con «Nuevo», te lo propone aquí antes de hacer nada."}
         </Empty>
       ) : (
         <div className="stack">
@@ -376,6 +450,7 @@ export function Planes() {
               plan={running.get(plan.id) ?? plan}
               running={running.has(plan.id)}
               onDone={onDone}
+              onStale={plans.reload}
             />
           ))}
         </div>

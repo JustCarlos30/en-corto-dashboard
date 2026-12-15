@@ -6,7 +6,13 @@ import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
-import { formatDateTime, formatMoney, shiftDay, todayMx } from "../lib/format";
+import {
+  formatDateTime,
+  formatMoney,
+  plural,
+  shiftDay,
+  todayMx,
+} from "../lib/format";
 
 // Portal público de Banxico para descargar el CEP (comprobante electrónico de
 // pago). El contrato v1 aún no entrega la clave de rastreo, así que el enlace
@@ -106,7 +112,8 @@ export function Pagos() {
       ) : (
         <>
           <p className="tally-inline">
-            {items.length} pago(s) · <strong>{formatMoney(total)}</strong>
+            {plural(items.length, "pago", "pagos")} ·{" "}
+            <strong>{formatMoney(total)}</strong>
             {nextCursor && " (hay más)"}
           </p>
           <ul className="list" aria-label="Pagos confirmados">

@@ -46,17 +46,18 @@ Para publicar a mano: `bash scripts/aws/assert-temporary-credentials.sh` (rechaz
 
 ## Vistas
 
-- **Hoy**: agenda del día, «Van X de Y · $ confirmado» y plan pendiente. En vivo por `/v1/events`.
+- **Hoy**: agenda del día con «Día anterior», «Siguiente», «Hoy» y selector de fecha; «Van X de Y · $ confirmado» del día elegido y plan pendiente. En vivo por `/v1/events`.
+- **Nuevo**: formularios para Cobrar, Nueva cita, Recordatorio y Asistencia. Arman los pasos de `POST /plans` (mismo formato que el asistente) y llevan a Planes a aprobar; nunca crean un cobro directo. Reagendar no lo expresa `POST /plans`: deja el mensaje escrito en el Chat. También se llega desde el detalle de una cita, de un paciente y desde Hoy.
 - **Planes**: pasos del plan; aprobar todo, aprobar seleccionados o rechazar; vencimiento.
 - **Chat**: historial con el asistente (WhatsApp y dashboard) y envío; la respuesta llega por eventos.
 - **Cobros**: filtros por fechas y estado, detalle y cancelación.
 - **Pagos**: solo pagos verificados por el banco, con enlace al CEP de Banxico.
-- **Pacientes**: búsqueda, detalle con historial, alta y lista pegada (mismas reglas que el panel: 200 por lote).
+- **Pacientes**: búsqueda, «Cargar más», detalle con historial y acciones (Cobrar, Nueva cita), alta y lista pegada (mismas reglas que el panel: 200 por lote).
 - **Ajustes**: perfil, cuenta bancaria y su estado, Google Calendar, avisos, sesiones, memoria y salir.
 
 Reglas que la interfaz respeta:
 
-- Nada que mueva dinero o le escriba a un paciente sale sin aprobar un plan. El dashboard solo propone (chat) y aprueba lo que la operadora marca.
+- Nada que mueva dinero o le escriba a un paciente sale sin aprobar un plan. El dashboard solo propone (chat o formularios de «Nuevo») y aprueba lo que la operadora marca.
 - «¡Ya cayó!» solo aparece si la API dice `verified` o llega `payment.verified`.
 - Teléfonos de pacientes y CLABE se muestran como los entrega la API (`•••• 1234`).
 
@@ -64,16 +65,22 @@ Reglas que la interfaz respeta:
 
 Dos modos, que se eligen solos al arrancar:
 
-1. **Cookie del panel**: si el dashboard se sirve en el mismo origen que el api, se usa la cookie HttpOnly del panel (`credentials: "include"`). No hay tokens en JavaScript. La primera vez la cuenta de Google se vincula con «Vincular Google» en WhatsApp (enlace a `/vincular`). Después, «Entrar con Google» hace `POST /login/start` con `{ "return": "app" }` y navega a Google; el api vuelve a `/app/` o a `/app/#login=<resultado>[&codigo=NNNN]`, que la pantalla de entrada muestra y limpia del hash. Sin cookie, la pantalla de entrada ofrece también el código por WhatsApp (modo bearer). En el simulador el botón no usa la red.
+1. **Cookie del panel**: si el dashboard se sirve en el mismo origen que el api, se usa la cookie HttpOnly del panel (`credentials: "include"`). No hay tokens en JavaScript. El código por WhatsApp es la forma de entrar y no pide vincular nada; «Entrar con Google» queda como opción solo para quien ya vinculó su cuenta de Google antes (en el modo `pointer` del backend, D16, ya no se pregunta «Vincular Google»). Ese botón hace `POST /login/start` con `{ "return": "app" }` y navega a Google; el api vuelve a `/app/` o a `/app/#login=<resultado>[&codigo=NNNN]`, que la pantalla de entrada muestra y limpia del hash. Sin cookie, la pantalla de entrada ofrece también el código por WhatsApp (modo bearer). En el simulador el botón no usa la red.
 2. **Bearer**: teléfono → código por WhatsApp → par de tokens. El access token vive solo en memoria; el refresh token en memoria y en `sessionStorage` para sobrevivir a una recarga de la pestaña. Se refresca antes de vencer y ante un 401 (una sola petición de refresh compartida); cada refresh rota el token. Si el refresh falla con 401 (vencido, revocado o reutilizado) se borra la sesión y se pide entrar de nuevo.
 
 **Compromiso XSS del modo bearer.** Un script inyectado en este origen podría leer el refresh token de `sessionStorage`. Lo acotan: sin scripts de terceros ni HTML sin escapar, rotación en cada uso (el reuso revoca toda la familia), vida de pestaña de `sessionStorage` y revocar sesiones desde Ajustes. Para producción se recomienda servir el dashboard en el origen del api (modo cookie) y una CSP estricta (`script-src 'self'`) en el servidor que lo entregue.
 
-Un teléfono sin cuenta abre una sesión `signup`: formulario de alta (CLABE con dígito verificador), resumen y «Sí, activar mi cuenta».
+Un teléfono sin cuenta abre una sesión `signup`: formulario de alta (CLABE con dígito verificador), resumen y «Sí, activar mi cuenta». Después, una sola vez, «Deja lista tu cuenta» (`/listo`): cuenta bancaria (estado, reintento y corrección de la CLABE; se actualiza con `bank.updated`) y calendario. Se puede saltar y todo vive también en Ajustes.
+
+### Conectar Google Calendar con bearer (D8)
+
+`POST /connections/google-calendar/connect` con `{ "return": "web" }` devuelve `url`, `binding` y `expiresAt`. El `binding` se guarda en `sessionStorage` (nunca en la URL), se abre `url` en una ventana emergente (o en la misma pestaña si el navegador la bloquea) y Google vuelve a `/app/#conexion=autorizado|cancelado|vencido&proveedor=…[&state=…&ticket=…]`. Con `autorizado` se llama a `POST /connections/google-calendar/complete` con `{ state, ticket, binding }` desde la misma sesión (5 minutos). La ventana emergente le pasa la vuelta a quien la abrió con `postMessage` (se valida origen y ventana) y se cierra; el hash se limpia al leerlo. Con la cookie del panel el flujo sigue como antes (sin cuerpo). Código: `src/lib/calendarConnect.ts` y `src/app/calendar.tsx`.
 
 ## Simulador
 
 `src/api/mock/` implementa el contrato en el navegador, con los datos de la landing: 12 citas de $550, Ana paga, Luis manda captura y sigue pendiente. Entra con `55 1234 5678` y el código `123456` (lo devuelve `testCode`, como el modo de prueba del backend); otro número abre el alta. Cada 12 s el «banco» confirma un pendiente (menos Luis) y llegan `charge.updated` y `payment.verified` por SSE. Aprobar, rechazar o vencer un plan publica `plan.updated`. Con `workerMs` (opción de `createMockBackend`) simula un worker lento: cancelar responde 202 y aprobar deja el plan `pending` hasta el evento. Los pacientes usan ids opacos de 24 hex, como el `publicId` del backend. Vive en memoria: recargar reinicia datos y sesión.
+
+También simula lo nuevo del contrato: dos planes pendientes a la vez (el del asistente y un «Mover cita» pedido por un paciente), `Mover` y `Mensaje` con los mismos motivos 422 del servidor (Luis Peña y Fernanda Cruz escribieron hace poco; Ana López no, así que su mensaje se rechaza; Héctor Rangel pidió BAJA), `patient.alert` mientras la sesión está abierta, el registro de CLABE con `bank.updated` (una cuenta nueva sale rechazada la primera vez y se activa al reintentar) y el calendario con bearer de ida y vuelta. Para probar las otras vueltas de Google, abre `/app/?calendario=cancelado` o `?calendario=vencido` antes de entrar.
 
 ## Contrato
 

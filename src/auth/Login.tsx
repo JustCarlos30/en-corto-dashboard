@@ -1,12 +1,14 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { errorMessage } from "../api/client";
 import { useRuntime } from "../app/context";
+import { usePageTitle } from "../app/usePageTitle";
 import { formatPhone } from "../lib/format";
 import { normPhone } from "../lib/patients";
 import { useAuth } from "./AuthProvider";
 import { outcomeMessage, startGoogleLogin, takeLoginOutcome } from "./google";
 
 export function Login({ notice }: { notice?: string }) {
+  usePageTitle("Entrar");
   const { requestOtp, verifyOtp } = useAuth();
   const { mock, cookieCapable } = useRuntime();
   const [step, setStep] = useState<"phone" | "code">("phone");
@@ -40,9 +42,9 @@ export function Login({ notice }: { notice?: string }) {
 
   async function onGoogle() {
     if (mock) {
-      // Simulador: sin red; muestra lo que diría el regreso de una vinculación pendiente.
+      // Simulador: sin red; muestra lo que diría el regreso de una cuenta sin vincular.
       setGoogleStatus(
-        `Simulador: no salimos a Google. ${outcomeMessage("revisa-whatsapp", "0427")}`,
+        `Simulador: no salimos a Google. ${outcomeMessage("sin-vincular")}`,
       );
       return;
     }
@@ -101,47 +103,16 @@ export function Login({ notice }: { notice?: string }) {
         <p className="brand">En Corto</p>
         {step === "phone" ? (
           <form onSubmit={onPhone} noValidate>
-            {cookieCapable || mock ? (
-              <>
-                {/* Modo cookie: la cookie del panel sale de Entrar con Google
-                    (POST /login/start, ADR 0020). La primera vez la cuenta se
-                    vincula desde WhatsApp. El código por WhatsApp (bearer)
-                    queda como alternativa. */}
-                <h1>Entra a tu panel</h1>
-                <p className="muted">
-                  La primera vez, escribe «Vincular Google» en WhatsApp y abre
-                  el enlace que te mandamos. Después, entra con Google.
-                </p>
-                {notice && <p className="notice">{notice}</p>}
-                {googleStatus && (
-                  <p className="notice" role="status">
-                    {googleStatus}
-                  </p>
-                )}
-                <button
-                  className="btn primary block"
-                  type="button"
-                  disabled={googleBusy}
-                  onClick={() => void onGoogle()}
-                >
-                  {googleBusy ? "Abriendo Google…" : "Entrar con Google"}
-                </button>
-                <p className="or">o con tu número</p>
-                <p className="muted">Te mandamos un código por WhatsApp.</p>
-              </>
-            ) : (
-              <>
-                <h1>Entra con tu número</h1>
-                <p className="muted">
-                  Tu número es tu cuenta. Te mandamos un código por WhatsApp.
-                </p>
-                {notice && <p className="notice">{notice}</p>}
-                {googleStatus && (
-                  <p className="notice" role="status">
-                    {googleStatus}
-                  </p>
-                )}
-              </>
+            <h1>Entra con tu número</h1>
+            <p className="muted">
+              Tu número es tu cuenta. Te mandamos un código por WhatsApp; sirve
+              una sola vez.
+            </p>
+            {notice && <p className="notice">{notice}</p>}
+            {googleStatus && (
+              <p className="notice" role="status">
+                {googleStatus}
+              </p>
             )}
             <label className="field">
               <span>Teléfono (10 dígitos)</span>
@@ -167,8 +138,28 @@ export function Login({ notice }: { notice?: string }) {
               </p>
             )}
             <button className="btn primary block" type="submit" disabled={busy}>
-              {busy ? "Enviando…" : "Mandar código"}
+              {busy ? "Enviando…" : "Mandarme el código"}
             </button>
+            {(cookieCapable || mock) && (
+              <>
+                {/* Solo para quien ya vinculó su cuenta de Google: la sesión del
+                    panel sale de POST /login/start (ADR 0020). No es la forma
+                    de empezar: el código funciona sin vincular nada. */}
+                <p className="or">o, si ya la vinculaste</p>
+                <button
+                  className="btn block"
+                  type="button"
+                  disabled={googleBusy}
+                  onClick={() => void onGoogle()}
+                >
+                  {googleBusy ? "Abriendo Google…" : "Entrar con Google"}
+                </button>
+                <p className="hint">
+                  Solo funciona con una cuenta de Google que ya vinculaste
+                  antes. Si no, usa tu número y tu código.
+                </p>
+              </>
+            )}
           </form>
         ) : (
           <form onSubmit={onCode} noValidate>

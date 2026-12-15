@@ -1,11 +1,17 @@
 import { type FormEvent, useState } from "react";
 import { errorMessage, unwrap } from "../api/client";
-import type { BankStatus, Connection, Me, MeUpdate } from "../api/types";
+import type { Me, MeUpdate } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { useAuth, useMe } from "../auth/AuthProvider";
-import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
-import { clabeError, cleanClabe } from "../lib/clabe";
+import { BankCard, CalendarCard } from "../components/SetupCards";
+import {
+  ConfirmAction,
+  Empty,
+  ErrorState,
+  Loading,
+  PageHeader,
+} from "../components/ui";
 import {
   formatDateTime,
   formatMoney,
@@ -18,46 +24,21 @@ import {
   withPrefDefaults,
 } from "../lib/notifications";
 
-const BANK: Record<BankStatus, { label: string; tone: string; text: string }> =
-  {
-    "por-registrar": {
-      label: "Por registrar",
-      tone: "warn",
-      text: "Estamos dando de alta tu CLABE con el banco.",
-    },
-    registrando: {
-      label: "Registrando",
-      tone: "warn",
-      text: "Estamos dando de alta tu CLABE con el banco.",
-    },
-    pendiente: {
-      label: "En revisión",
-      tone: "warn",
-      text: "El banco está revisando tu cuenta. Te avisamos por WhatsApp.",
-    },
-    activa: {
-      label: "Activa",
-      tone: "ok-soft",
-      text: "Tus cobros CoDi llegan a esta cuenta.",
-    },
-    rechazada: {
-      label: "Rechazada",
-      tone: "bad",
-      text: "El banco rechazó la cuenta. Revisa la CLABE y el titular.",
-    },
-    "pendiente-manual": {
-      label: "En revisión",
-      tone: "warn",
-      text: "Revisamos tu cuenta a mano. Te avisamos por WhatsApp.",
-    },
-  };
-
 type Profile = NonNullable<Me["profile"]>;
-type BankInfo = NonNullable<Me["bank"]>;
 
 export function Ajustes() {
   const { logout, state } = useAuth();
   const me = useMe();
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+
+  async function leave() {
+    setLogoutError(null);
+    try {
+      await logout();
+    } catch (cause) {
+      setLogoutError(errorMessage(cause));
+    }
+  }
   return (
     <section>
       <PageHeader title="Ajustes" />
@@ -80,7 +61,7 @@ export function Ajustes() {
         {me.profile && me.bank && (
           <BankCard profile={me.profile} bank={me.bank} />
         )}
-        <Connections />
+        <CalendarCard from="/ajustes" />
         <Notifications />
         <Sessions />
         <Memory />
@@ -91,9 +72,14 @@ export function Ajustes() {
               ? "Entraste con la sesión del panel."
               : "Entraste con tu número y un código por WhatsApp."}
           </p>
-          <button className="btn" type="button" onClick={() => void logout()}>
+          <button className="btn" type="button" onClick={() => void leave()}>
             Cerrar sesión
           </button>
+          {logoutError && (
+            <p className="error" role="alert">
+              {logoutError}
+            </p>
+          )}
         </section>
       </div>
     </section>
@@ -251,228 +237,6 @@ function ProfileCard({ profile, phone }: { profile: Profile; phone: string }) {
   );
 }
 
-function BankCard({
-  profile,
-  bank: info,
-}: {
-  profile: Profile;
-  bank: BankInfo;
-}) {
-  const api = useApi();
-  const { setMe } = useAuth();
-  const [editing, setEditing] = useState(false);
-  const [clabe, setClabe] = useState("");
-  const [holder, setHolder] = useState(profile.holder);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const bank = BANK[info.status];
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const body: MeUpdate = {};
-    if (clabe.trim()) {
-      const problem = clabeError(clabe);
-      if (problem) return setError(problem);
-      body.clabe = cleanClabe(clabe);
-    }
-    if (holder.trim() !== profile.holder) {
-      if (holder.trim().length < 2)
-        return setError("Escribe el nombre del titular.");
-      body.holder = holder.trim();
-    }
-    if (Object.keys(body).length === 0) return setEditing(false);
-    setBusy(true);
-    setError(null);
-    try {
-      setMe(await unwrap(api.PATCH("/me", { body })));
-      setEditing(false);
-      setClabe("");
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="card" aria-labelledby="s-banco">
-      <h2 id="s-banco">Cuenta bancaria</h2>
-      <p>
-        <span className={`badge ${bank.tone}`}>{bank.label}</span>{" "}
-        <span className="muted small">{bank.text}</span>
-      </p>
-      <dl className="summary">
-        <dt>CLABE</dt>
-        <dd className="mono">{profile.clabeMasked}</dd>
-        <dt>Titular</dt>
-        <dd>{profile.holder}</dd>
-      </dl>
-      {!editing ? (
-        <button className="btn" type="button" onClick={() => setEditing(true)}>
-          Cambiar cuenta
-        </button>
-      ) : (
-        <form onSubmit={submit} noValidate>
-          <label className="field">
-            <span>CLABE nueva (18 dígitos; vacío = la misma)</span>
-            <input
-              value={clabe}
-              inputMode="numeric"
-              maxLength={22}
-              autoComplete="off"
-              onChange={(e) => setClabe(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span>Titular</span>
-            <input
-              value={holder}
-              maxLength={80}
-              onChange={(e) => setHolder(e.target.value)}
-            />
-          </label>
-          <p className="hint">
-            Al cambiarla la volvemos a registrar con el banco y te avisamos por
-            WhatsApp.
-          </p>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="row">
-            <button className="btn primary" type="submit" disabled={busy}>
-              {busy ? "Guardando…" : "Guardar"}
-            </button>
-            <button
-              className="btn ghost"
-              type="button"
-              onClick={() => setEditing(false)}
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
-      )}
-    </section>
-  );
-}
-
-const CONNECTION_STATE: Record<Connection["state"], string> = {
-  active: "Conectada",
-  closing: "Desconectando…",
-  invalid: "Hay que volver a conectar",
-  disconnected: "Sin conectar",
-};
-
-function Connections() {
-  const api = useApi();
-  const list = useResource(
-    (signal) => unwrap(api.GET("/connections", { signal })),
-    [api],
-  );
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function connect(c: Connection) {
-    setBusy(c.provider);
-    setError(null);
-    // La ventana se abre antes del await para que el navegador no la bloquee.
-    const popup = window.open("", "_blank");
-    try {
-      const { url } = await unwrap(
-        api.POST("/connections/{provider}/connect", {
-          params: { path: { provider: c.provider } },
-        }),
-      );
-      if (popup) {
-        popup.opener = null;
-        popup.location.href = url;
-      } else window.location.assign(url);
-      setTimeout(list.reload, 2000);
-    } catch (cause) {
-      popup?.close();
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function disconnect(c: Connection) {
-    setBusy(c.provider);
-    setError(null);
-    try {
-      await unwrap(
-        api.POST("/connections/{provider}/disconnect", {
-          params: { path: { provider: c.provider } },
-        }),
-      );
-      list.reload();
-      setTimeout(list.reload, 2000);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  return (
-    <section className="card" aria-labelledby="s-conexiones">
-      <h2 id="s-conexiones">Conexiones</h2>
-      {list.loading ? (
-        <Loading />
-      ) : list.error && !list.data ? (
-        <ErrorState error={list.error} onRetry={list.reload} />
-      ) : !list.data?.available ? (
-        <p className="muted small">
-          Las conexiones todavía no están disponibles en tu cuenta.
-        </p>
-      ) : (
-        <ul className="plain">
-          {list.data.items.map((c) => (
-            <li key={c.provider} className="row between wrap">
-              <span>
-                <strong>{c.name}</strong>
-                <span className="muted small">
-                  {" "}
-                  · {CONNECTION_STATE[c.state]}
-                </span>
-                {c.account && (
-                  <span className="muted small mono"> · {c.account}</span>
-                )}
-              </span>
-              {c.state === "active" ? (
-                <button
-                  className="btn ghost"
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => disconnect(c)}
-                >
-                  Desconectar
-                </button>
-              ) : c.state === "closing" ? null : (
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => connect(c)}
-                >
-                  {c.state === "invalid" ? "Reconectar" : "Conectar"}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
-  );
-}
-
 function Notifications() {
   const api = useApi();
   const prefs = useResource(
@@ -547,8 +311,14 @@ function Sessions() {
   const [error, setError] = useState<string | null>(null);
 
   async function revoke(id: string, current: boolean) {
-    if (current) return logout();
     setError(null);
+    if (current) {
+      try {
+        return await logout();
+      } catch (cause) {
+        return setError(errorMessage(cause));
+      }
+    }
     try {
       await unwrap(
         api.DELETE("/auth/sessions/{id}", { params: { path: { id } } }),
@@ -580,13 +350,23 @@ function Sessions() {
                   · último uso {formatDateTime(s.lastUsedAt)}
                 </span>
               </span>
-              <button
-                className="btn ghost"
-                type="button"
-                onClick={() => revoke(s.id, s.current)}
-              >
-                {s.current ? "Cerrar esta" : "Cerrar"}
-              </button>
+              {s.current ? (
+                <button
+                  className="btn ghost"
+                  type="button"
+                  onClick={() => revoke(s.id, true)}
+                >
+                  Cerrar esta
+                </button>
+              ) : (
+                <ConfirmAction
+                  label="Cerrar"
+                  prompt={`¿Cerrar la sesión de ${s.label ?? "ese dispositivo"}?`}
+                  confirmLabel="Sí, cerrar"
+                  busyLabel="Cerrando…"
+                  onConfirm={() => revoke(s.id, false)}
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -626,7 +406,7 @@ function Memory() {
 
   return (
     <section className="card" aria-labelledby="s-memoria">
-      <h2 id="s-memoria">Lo que recuerda el asistente</h2>
+      <h2 id="s-memoria">Lo que recuerda tu equipo</h2>
       {list.loading ? (
         <Loading />
       ) : list.error && !list.data ? (
@@ -650,13 +430,13 @@ function Memory() {
                   · {formatDateTime(m.approvedAt)}
                 </span>
               </span>
-              <button
-                className="btn ghost"
-                type="button"
-                onClick={() => forget(m.id)}
-              >
-                Olvidar
-              </button>
+              <ConfirmAction
+                label="Olvidar"
+                prompt={`¿Olvidar «${m.subject}»?`}
+                confirmLabel="Sí, olvidar"
+                busyLabel="Olvidando…"
+                onConfirm={() => forget(m.id)}
+              />
             </li>
           ))}
         </ul>

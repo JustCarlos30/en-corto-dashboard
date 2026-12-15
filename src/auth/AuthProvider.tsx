@@ -160,10 +160,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         );
       },
       async logout() {
-        try {
-          await api.POST("/auth/logout");
-        } catch {
-          // Sin red: igual se borra la sesión local.
+        if (state.status === "operator" && state.mode === "cookie") {
+          // La cookie solo la borra el servidor: si falla, la sesión sigue
+          // abierta y se avisa en vez de decir que se cerró.
+          await runtime.endCookieSession();
+        } else {
+          try {
+            await api.POST("/auth/logout");
+          } catch {
+            // Sin red: igual se borra la sesión local.
+          }
         }
         tokens.clear();
         setState({ status: "anon", notice: "Cerraste sesión." });
@@ -173,7 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAttempt((n) => n + 1);
       },
     }),
-    [state, api, auth, tokens, enterWithTokens],
+    [state, api, auth, tokens, runtime, enterWithTokens],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

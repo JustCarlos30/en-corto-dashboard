@@ -6,14 +6,17 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
 import type { ChatMessage } from "../api/types";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
+import { AgentTag } from "../components/AgentAvatar";
 import { Empty, ErrorState, Loading, PageHeader } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
+import { agentForChatMessage } from "../lib/agents";
 import { formatDateTime } from "../lib/format";
+import { PlanCard } from "./Planes";
 
 function newClientId(): string {
   return typeof crypto.randomUUID === "function"
@@ -21,13 +24,55 @@ function newClientId(): string {
     : `${Date.now()}-${Math.random()}`;
 }
 
+/** La propuesta de tu equipo, dentro de la conversación, con aprobar y rechazar. */
+function InlinePlan({ planId }: { planId: string }) {
+  const api = useApi();
+  const [running, setRunning] = useState(false);
+  const plan = useResource(
+    (signal) =>
+      unwrap(
+        api.GET("/plans/{id}", { params: { path: { id: planId } }, signal }),
+      ),
+    [api, planId],
+  );
+  useLive(
+    ["plan.updated"],
+    useCallback(() => {
+      setRunning(false);
+      plan.reload();
+    }, [plan.reload]),
+  );
+  if (plan.error && !plan.data)
+    return (
+      <Link className="bubble-link" to="/planes">
+        Ver lo que propone tu equipo
+      </Link>
+    );
+  if (!plan.data) return <p className="muted small">Cargando propuesta…</p>;
+  return (
+    <div className="bubble-plan">
+      <PlanCard
+        plan={plan.data}
+        running={running}
+        onStale={plan.reload}
+        onDone={(done) => {
+          setRunning(done?.status === "pending");
+          plan.reload();
+        }}
+      />
+    </div>
+  );
+}
+
 export function Chat() {
   const api = useApi();
-  const [text, setText] = useState("");
+  // «Reagendar» deja el mensaje escrito en `?texto=`; se puede editar antes de mandar.
+  const [params] = useSearchParams();
+  const [text, setText] = useState(() => params.get("texto") ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [optimistic, setOptimistic] = useState<ChatMessage[]>([]);
-  const logRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
   const history = useResource(
     (signal) =>
       unwrap(
@@ -53,11 +98,11 @@ export function Chat() {
     (m) => m.role === "operadora" && m.status === "queued",
   );
 
+  // Al abrir, al mandar y al llegar una respuesta, la conversación baja al último mensaje.
   // biome-ignore lint/correctness/useExhaustiveDependencies: baja al llegar mensajes nuevos.
   useEffect(() => {
-    const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
-  }, [messages.length]);
+    endRef.current?.scrollIntoView?.({ block: "end" });
+  }, [messages.length, history.loading, waiting]);
 
   async function send(event?: FormEvent) {
     event?.preventDefault();
@@ -92,14 +137,14 @@ export function Chat() {
     <section className="chat">
       <PageHeader title="Chat" />
       <p className="muted lead">
-        El mismo asistente de WhatsApp. Si propone hacer algo, te deja un plan
-        para aprobar.
+        Habla con En Corto. Si propone hacer algo, te deja un plan para aprobar.
+        Para cobrar, agendar o recordar también puedes usar «Nuevo».
       </p>
       <div
         className="chat-log"
         role="log"
         aria-live="polite"
-        aria-label="Conversación con el asistente"
+        aria-label="Conversación con En Corto"
       >
         {history.loading ? (
           <Loading label="Cargando conversación" />
@@ -116,30 +161,34 @@ export function Chat() {
               key={m.id}
               className={`bubble ${m.role === "operadora" ? "out" : "in"}`}
             >
+              {(() => {
+                const speaker = agentForChatMessage(m);
+                return speaker ? (
+                  <p className="bubble-from">
+                    <AgentTag agent={speaker.id} />
+                  </p>
+                ) : null;
+              })()}
               <p>{m.text}</p>
               <p className="meta">
-                {m.channel === "whatsapp" ? "WhatsApp" : "Dashboard"} ·{" "}
                 {formatDateTime(m.at)}
                 {m.status === "queued" && " · enviado"}
                 {m.status === "failed" && " · no se pudo procesar"}
               </p>
-              {m.planId && (
-                <Link className="bubble-link" to="/planes">
-                  Ver plan para aprobar
-                </Link>
-              )}
+              {m.planId && <InlinePlan planId={m.planId} />}
             </div>
           ))
         )}
         {waiting && (
           <p className="muted small" role="status">
-            El asistente está respondiendo…
+            En Corto está respondiendo…
           </p>
         )}
+        <div ref={endRef} className="chat-end" />
       </div>
       <form className="composer" onSubmit={send}>
         <label className="sr-only" htmlFor="chat-text">
-          Mensaje para el asistente
+          Mensaje para En Corto
         </label>
         <textarea
           id="chat-text"
@@ -148,7 +197,7 @@ export function Chat() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
-          placeholder="Escribe al asistente…"
+          placeholder="Escribe a En Corto…"
         />
         <button
           className="btn primary"

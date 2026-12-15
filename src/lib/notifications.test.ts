@@ -15,6 +15,7 @@ describe("preferencias de push", () => {
       planCreated: true,
       chatMessage: true,
       chargeUpdated: false,
+      patientAlert: true,
     });
     expect(
       withPrefDefaults({
@@ -22,6 +23,7 @@ describe("preferencias de push", () => {
         planCreated: true,
         chatMessage: true,
         chargeUpdated: false,
+        patientAlert: true,
       }).paymentVerified,
     ).toBe(false);
   });

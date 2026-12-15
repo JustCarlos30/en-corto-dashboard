@@ -2,12 +2,14 @@
 // el backend: mismas rutas, códigos y formas, incluido /events por SSE. Sirve
 // para trabajar sin backend; no es la fuente de las reglas.
 import { checkClabe } from "../../lib/clabe";
+import { formatDateTime } from "../../lib/format";
 import { normPhone } from "../../lib/patients";
 import type {
   AppEvent,
   Charge,
   ChatMessage,
   ErrorCode,
+  Patient,
   Plan,
   PlanStep,
   Scope,
@@ -19,10 +21,19 @@ import {
   DEMO_CODE,
   DEMO_PHONE,
   type DemoMe,
+  emptySeed,
   patientId,
   type SeedState,
   seed,
 } from "./seed";
+import { type DraftEntry, parseStep, type StepOp } from "./steps";
+
+/** Lo que el simulador recuerda de un paso para ejecutarlo al aprobar. */
+type RunOp =
+  | { kind: "charge"; entry: DraftEntry; patientId: string }
+  | { kind: "move"; id: string; at: string; by?: "patient" }
+  | { kind: "remember"; subject: string; fact: string }
+  | Exclude<StepOp, { kind: "drafts" } | { kind: "move" }>;
 
 interface MockSession {
   id: string;
@@ -62,6 +73,50 @@ export interface MockOptions {
    * después por /events (`charge.updated`, `plan.updated`).
    */
   workerMs?: number;
+  /**
+   * Milisegundos entre estados del registro de la CLABE (worker). 0 (omisión
+   * sin pagos simulados): el estado solo cambia con `settleBank`.
+   */
+  bankMs?: number;
+  /** Cómo vuelve «Google» al conectar el calendario con bearer. */
+  calendarOutcome?: () => "autorizado" | "cancelado" | "vencido";
+  /** Dónde vive el dashboard (para armar la vuelta `…/app/#conexion=…`). */
+  appUrl?: string;
+}
+
+const BANK_MESSAGE: Record<string, string> = {
+  "por-registrar": "Estamos dando de alta tu CLABE con el banco.",
+  registrando: "Estamos dando de alta tu CLABE con el banco.",
+  pendiente: "El banco está revisando tu cuenta. Aquí verás cuando cambie.",
+  activa: "Tu cuenta está activa. Tus cobros CoDi llegan a ella.",
+  rechazada:
+    "El banco no pudo dar de alta esa CLABE con ese titular. Revisa que sean los de tu cuenta y vuelve a intentar.",
+  "pendiente-manual":
+    "Estamos revisando tu cuenta a mano. Aquí verás cuando cambie.",
+};
+
+type OauthRequest = {
+  binding: string;
+  state: string;
+  ticket: string;
+  sessionId: string;
+  expiresAt: number;
+  ticketUntil: number;
+  outcome: "autorizado" | "cancelado" | "vencido";
+  used: boolean;
+};
+
+function defaultAppUrl(): string {
+  const base = (import.meta.env?.BASE_URL as string | undefined) ?? "/";
+  const origin =
+    typeof location === "undefined" ? "http://localhost" : location.origin;
+  return `${origin}${base}`;
+}
+
+function defaultCalendarOutcome(): "autorizado" | "cancelado" | "vencido" {
+  if (typeof location === "undefined") return "autorizado";
+  const value = new URLSearchParams(location.search).get("calendario");
+  return value === "cancelado" || value === "vencido" ? value : "autorizado";
 }
 
 const ACCESS_TTL = 15 * 60_000;
@@ -122,16 +177,43 @@ export function createMockBackend(options: MockOptions = {}) {
   const replyDelayMs = options.replyDelayMs ?? 1200;
   const accessTtl = options.accessTtlMs ?? ACCESS_TTL;
   const workerMs = options.workerMs ?? 0;
+  const bankMs = options.bankMs ?? (payEveryMs > 0 ? 3000 : 0);
+  const appUrl = options.appUrl ?? defaultAppUrl();
+  // `?calendario=cancelado|vencido` en la dirección de arranque prueba esas vueltas.
+  const bootOutcome = defaultCalendarOutcome();
+  const oauth = new Map<string, OauthRequest>();
+  let unavailable = false;
+  /** Carril del plan: «operator» o `patient:<chargeId>` (D16). */
+  const lanes = new Map<string, string>();
+  const bankAttempts = new Map<string, number>();
   const approving = new Set<string>();
-  const state: SeedState = seed(new Date(now()));
+  const stepOps = new WeakMap<PlanStep, RunOp>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let cookieLogouts = 0;
+  const demoState: SeedState = seed(new Date(now()));
+  // Solo la cuenta de demo trae datos: una cuenta nueva empieza vacía.
+  const ownStates = new Map<string, SeedState>();
+  let state: SeedState = demoState;
+  for (const m of demoState.patientMoves) {
+    lanes.set(m.planId, `patient:${m.chargeId}`);
+    const step = demoState.plans.find((p) => p.id === m.planId)?.steps[0];
+    if (step)
+      stepOps.set(step, {
+        kind: "move",
+        id: m.chargeId,
+        at: m.at,
+        by: "patient",
+      });
+  }
   const sessions: MockSession[] = [];
   const usedRefresh = new Map<string, string>(); // refresh viejo → familia
   const otps = new Map<
     string,
     { code: string; expiresAt: number; tries: number }
   >();
-  const accounts = new Map<string, DemoMe>([[DEMO_PHONE, state.me]]);
+  const accounts = new Map<string, DemoMe>([[DEMO_PHONE, demoState.me]]);
   const drafts = new Map<string, SignupInput>();
+  type AlertKind = Extract<AppEvent["data"], { kind: unknown }>["kind"];
   const events: Array<{
     seq: number;
     type: AppEvent["type"];
@@ -141,7 +223,6 @@ export function createMockBackend(options: MockOptions = {}) {
   const listeners = new Set<() => void>();
   let seq = 100;
   let ids = 1000;
-  let payTimer: ReturnType<typeof setInterval> | null = null;
   const nextId = (prefix: string) => `${prefix}_${++ids}`;
   const iso = () => new Date(now()).toISOString();
 
@@ -215,6 +296,17 @@ export function createMockBackend(options: MockOptions = {}) {
   function setPlanStatus(plan: Plan, status: Plan["status"]): void {
     plan.status = status;
     publish("plan.updated", { planId: plan.id, status });
+    const lane = lanes.get(plan.id);
+    // Un «Mover cita» que no se aprueba: el cobro vuelve a su lugar (D16).
+    if (
+      lane?.startsWith("patient:") &&
+      (status === "rejected" || status === "expired")
+    )
+      publish("patient.alert", {
+        chargeId: lane.slice("patient:".length),
+        kind: "move_released",
+        planId: plan.id,
+      });
   }
 
   function expirePlans(): void {
@@ -242,46 +334,53 @@ export function createMockBackend(options: MockOptions = {}) {
     }
   }
 
-  // Simula la confirmación del banco para los pendientes de hoy, menos Luis:
-  // su captura nunca cuenta.
-  function startPayments(): void {
-    if (payTimer || payEveryMs <= 0) return;
-    payTimer = setInterval(() => {
-      const today = dayOf(iso());
-      const next = state.charges.find(
-        (c) =>
-          c.status === "pending" &&
-          dayOf(c.appointmentAt) === today &&
-          c.patient.alias !== "Luis Peña",
-      );
-      if (next) setStatus(next, "verified");
-      else if (payTimer) {
-        clearInterval(payTimer);
-        payTimer = null;
-      }
-    }, payEveryMs);
+  // El banco solo confirma lo que ella aprobó en esta sesión (cobros nuevos y
+  // el pago de quien recibe un recordatorio): nada cae de la nada. Luis manda
+  // captura y sigue pendiente mientras nadie le recuerde.
+  function startPayments(): void {}
+
+  /** Tras un recordatorio aprobado, el paciente paga desde su banco. */
+  function patientPaysAfterReminder(charge: Charge | undefined): void {
+    if (!charge || payEveryMs <= 0 || charge.status !== "pending") return;
+    later(2500, () => patientAlert(charge.id, "payment_sent"));
+    later(2500 + Math.min(payEveryMs, 3000), () => {
+      if (charge.status === "pending") setStatus(charge, "verified");
+    });
   }
 
-  function pendingPlan(): Plan | undefined {
-    return state.plans.find(
-      (p) => p.status === "pending" && new Date(p.expiresAt).getTime() > now(),
+  function isOpen(plan: Plan): boolean {
+    return (
+      plan.status === "pending" && new Date(plan.expiresAt).getTime() > now()
     );
   }
 
   function proposePlan(
-    steps: Array<Pick<PlanStep, "kind" | "summary">>,
+    steps: Array<Pick<PlanStep, "kind" | "summary"> & { op?: RunOp }>,
     source: Plan["source"],
+    chargeId?: string,
   ): Plan {
+    // Un plan nuevo solo reemplaza a los de su mismo carril.
+    const lane =
+      source === "patient" && chargeId ? `patient:${chargeId}` : "operator";
     for (const old of state.plans)
-      if (old.status === "pending") setPlanStatus(old, "expired");
+      if (
+        old.status === "pending" &&
+        (lanes.get(old.id) ?? "operator") === lane
+      )
+        setPlanStatus(old, "expired");
     const plan: Plan = {
       id: nextId("plan"),
       status: "pending",
       source,
       createdAt: iso(),
       expiresAt: new Date(now() + 30 * 60_000).toISOString(),
-      steps: steps.map((s, i) => ({ ...s, n: i + 1, state: "pending" })),
+      steps: steps.map(({ op, ...s }, i) => {
+        const step: PlanStep = { ...s, n: i + 1, state: "pending" };
+        if (op) stepOps.set(step, op);
+        return step;
+      }),
     };
+    lanes.set(plan.id, lane);
     state.plans.unshift(plan);
     publish("plan.created", {
       planId: plan.id,
@@ -291,13 +390,303 @@ export function createMockBackend(options: MockOptions = {}) {
     return plan;
   }
 
+  const later = (ms: number, fn: () => void) => {
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      fn();
+    }, ms);
+    timers.add(timer);
+  };
+
+  type DemoAccount = (typeof state)["me"];
+  function setBank(me: DemoAccount, status: DemoAccount["bank"]["status"]) {
+    me.bank = {
+      status,
+      message: BANK_MESSAGE[status] ?? "",
+      canRetry: status === "rechazada",
+      updatedAt: iso(),
+      ...(status === "rechazada" ? { reason: "INVALID_CLABE" } : {}),
+    };
+  }
+
+  /** El «worker» del banco: en fila → pendiente → activa (o rechazada). */
+  function runBankWorker(phone: string, me: DemoAccount): void {
+    if (bankMs <= 0) return;
+    const attempt = bankAttempts.get(phone) ?? 0;
+    bankAttempts.set(phone, attempt + 1);
+    later(bankMs, () => {
+      if (me.bank.status !== "por-registrar") return;
+      setBank(me, "pendiente");
+      publish("bank.updated", { status: "pendiente" });
+      later(bankMs, () => {
+        if (me.bank.status !== "pendiente") return;
+        // Demo: el primer registro de una cuenta nueva sale rechazado.
+        const status =
+          attempt === 0 && phone !== DEMO_PHONE ? "rechazada" : "activa";
+        setBank(me, status);
+        publish("bank.updated", { status });
+      });
+    });
+  }
+
+  const dayMs = 86_400_000;
+  function windowOpen(phone: string): boolean {
+    const last = state.inbox[phone];
+    return last !== undefined && now() - Date.parse(last) < dayMs;
+  }
+
+  /** Motivo (sin «Paso N: ») por el que una cita no se puede mover; null si sí. */
+  function moveProblem(
+    charge: Charge | undefined,
+    at: string,
+    moving: ReadonlySet<string>,
+  ): string | null {
+    if (!charge) return "esa cita no existe o no es tuya.";
+    if (charge.status === "cancelled" || charge.attendance === "cancelled")
+      return "esa cita está cancelada.";
+    if (charge.attendance !== "scheduled")
+      return "esa cita ya se cerró (se registró si asistió o faltó); no se puede mover.";
+    if (charge.status === "draft")
+      return "esa cita todavía es un borrador sin aprobar; no se puede mover.";
+    if (charge.status === "sending")
+      return "el cobro CoDi de esa cita se está enviando a pey en este momento; espera unos minutos para moverla.";
+    if (charge.status === "unknown")
+      return "no se sabe si el cobro CoDi de esa cita llegó a pey; revísalo antes de moverla para no cobrar dos veces.";
+    if (Date.parse(at) <= now()) return "la nueva fecha de la cita ya pasó.";
+    if (Date.parse(at) === Date.parse(charge.appointmentAt))
+      return "esa cita ya está en esa fecha y hora.";
+    if (moving.has(charge.id)) return "esa cita ya se mueve en este plan.";
+    return null;
+  }
+
+  /** Motivo por el que no se le puede escribir a ese paciente; null si sí. */
+  function messageProblem(
+    patient: Patient | undefined,
+    texted: ReadonlySet<string>,
+  ): string | null {
+    if (!patient) return "no encuentro a ese paciente en tu lista.";
+    if (!patient.consent)
+      return `*${patient.alias}* no ha dado su consentimiento.`;
+    if (state.optedOut.includes(patient.phone))
+      return `*${patient.alias}* pidió BAJA; ya no se le puede escribir.`;
+    if (!windowOpen(patient.phone))
+      return `la ventana de 24 h de WhatsApp con *${patient.alias}* está cerrada: solo se le puede escribir si te escribió en las últimas 24 h.`;
+    if (texted.has(patient.phone))
+      return `ya hay un mensaje para *${patient.alias}* en este plan.`;
+    return null;
+  }
+
+  function patientOf(charge: Charge): Patient | undefined {
+    return state.patients.find((p) => p.id === charge.patient.id);
+  }
+
+  /** El «paciente» del simulador escribe, y eso abre su ventana de 24 h. */
+  function patientAlert(
+    chargeId: string,
+    kind: AlertKind,
+    planId?: string,
+  ): void {
+    const charge = chargeById(chargeId);
+    const patient = charge && patientOf(charge);
+    if (
+      patient &&
+      (kind === "patient_message" ||
+        kind === "move_requested" ||
+        kind === "attendance_confirmed")
+    )
+      state.inbox[patient.phone] = iso();
+    publish("patient.alert", {
+      chargeId,
+      kind,
+      ...(planId ? { planId } : {}),
+    });
+  }
+
+  function patientRequestsMove(chargeId: string, at: string): Plan | null {
+    const charge = chargeById(chargeId);
+    if (!charge || moveProblem(charge, at, new Set())) return null;
+    const plan = proposePlan(
+      [
+        {
+          kind: "move",
+          summary: `${charge.patient.alias} pide mover su cita del ${formatDateTime(charge.appointmentAt)} al ${formatDateTime(at)}.`,
+          op: { kind: "move", id: chargeId, at, by: "patient" },
+        },
+      ],
+      "patient",
+      chargeId,
+    );
+    patientAlert(chargeId, "move_requested", plan.id);
+    return plan;
+  }
+
+  /** Lo que el paciente hace solo en la demo: escribe, confirma, paga. */
+  let patientFlowStarted = false;
+  function startPatientFlow(): void {
+    if (patientFlowStarted || payEveryMs <= 0) return;
+    patientFlowStarted = true;
+    const today = dayOf(iso());
+    const find = (alias: string) =>
+      state.charges.find(
+        (c) => c.patient.alias === alias && dayOf(c.appointmentAt) === today,
+      );
+    const luis = find("Luis Peña");
+    const fer = find("Fernanda Cruz");
+    if (luis) later(6000, () => patientAlert(luis.id, "patient_message"));
+    if (fer) later(11_000, () => patientAlert(fer.id, "attendance_confirmed"));
+  }
+
+  /** El «banco» del simulador: el cobro nuevo pasa a pendiente y luego cae. */
+  function simulatePayment(charge: Charge): void {
+    if (payEveryMs <= 0) return;
+    later(700, () => patientAlert(charge.id, "payment_sent"));
+    const toPending = Math.min(1500, payEveryMs);
+    later(toPending, () => {
+      if (charge.status === "offered") setStatus(charge, "pending");
+    });
+    later(toPending + Math.min(payEveryMs, 5000), () => {
+      if (charge.status === "pending") setStatus(charge, "verified");
+    });
+  }
+
+  function runPlannedStep(step: PlanStep, op: RunOp): void {
+    if (op.kind === "charge") {
+      const patient = state.patients.find((p) => p.id === op.patientId);
+      if (!patient) {
+        step.state = "failed";
+        step.result = "Ese paciente ya no está en tu lista.";
+        return;
+      }
+      const charge: Charge = {
+        id: nextId("cob"),
+        patient: {
+          id: patient.id,
+          alias: patient.alias,
+          phoneLast4: patient.phone.slice(-4),
+        },
+        amountMinor: op.entry.amountMinor,
+        totalMinor: op.entry.amountMinor,
+        ...(op.entry.depositMinor
+          ? { depositMinor: op.entry.depositMinor }
+          : {}),
+        concept: op.entry.concept,
+        appointmentAt: op.entry.appointmentAt,
+        status: "offered",
+        attendance: "scheduled",
+        payMethod: "push",
+        createdAt: iso(),
+        approvedAt: iso(),
+        expiresAt: new Date(now() + 86_400_000).toISOString(),
+      };
+      state.charges.push(charge);
+      publish("charge.updated", {
+        chargeId: charge.id,
+        status: charge.status,
+      });
+      simulatePayment(charge);
+      step.state = "done";
+      step.result = "Cobro enviado. Te aviso cuando el banco confirme.";
+    } else if (op.kind === "remind") {
+      const charge = chargeById(op.id);
+      patientPaysAfterReminder(charge);
+      step.state = charge ? "done" : "failed";
+      step.result = charge
+        ? `Listo, le recordaré a ${charge.patient.alias} ${formatDateTime(op.at)}.`
+        : "Ya no encuentro esa cita.";
+    } else if (op.kind === "attendance") {
+      const charge = chargeById(op.id);
+      if (!charge) {
+        step.state = "failed";
+        step.result = "Ya no encuentro esa cita.";
+        return;
+      }
+      charge.attendance = op.value;
+      publish("charge.updated", {
+        chargeId: charge.id,
+        status: charge.status,
+      });
+      step.state = "done";
+      step.result = "Anotado.";
+    } else if (op.kind === "event") {
+      step.state = "done";
+      step.result = "Agregado a tu calendario.";
+    } else if (op.kind === "move") {
+      const charge = chargeById(op.id);
+      const problem = moveProblem(charge, op.at, new Set());
+      if (!charge || problem) {
+        step.state = "failed";
+        step.result =
+          op.by === "patient"
+            ? "⚠️ Esa cita ya no se puede mover."
+            : `⚠️ No moví la cita: ${problem}`;
+        return;
+      }
+      const alias = charge.patient.alias;
+      const patient = patientOf(charge);
+      charge.appointmentAt = op.at;
+      publish("charge.updated", {
+        chargeId: charge.id,
+        status: charge.status,
+      });
+      step.state = "done";
+      step.result =
+        patient && !windowOpen(patient.phone)
+          ? `Moví la cita de *${alias}* al ${formatDateTime(op.at)}. ⚠️ No le avisé a *${alias}*: su ventana de 24 h de WhatsApp está cerrada. Avísale tú del nuevo horario.`
+          : `Moví la cita de *${alias}* al ${formatDateTime(op.at)} y le avisé por WhatsApp.`;
+    } else if (op.kind === "remember") {
+      state.memory.unshift({
+        id: nextId("mem"),
+        subject: op.subject,
+        fact: op.fact,
+        approvedAt: iso(),
+      });
+      step.state = "done";
+      step.result =
+        "Guardado. Lo verás en Ajustes, en lo que recuerda tu equipo.";
+    } else if (op.kind === "message") {
+      const patient = state.patients.find((p) => p.phone === op.phone);
+      const problem = messageProblem(patient, new Set());
+      if (!patient || problem) {
+        step.state = "failed";
+        step.result = `⚠️ No le escribí a ${patient ? `*${patient.alias}*` : "ese paciente"}: ${problem}`;
+        return;
+      }
+      step.state = "done";
+      step.result = `Mensaje enviado a *${patient.alias}*.`;
+    } else {
+      if (!state.patients.some((p) => p.phone === op.phone))
+        state.patients.push({
+          id: patientId(++ids),
+          alias: op.alias,
+          phone: op.phone,
+          consent: op.consent,
+          reminders: op.consent,
+        });
+      step.state = "done";
+      step.result = "Paciente guardado.";
+    }
+  }
+
   function runStep(step: PlanStep): void {
+    const planned = stepOps.get(step);
+    if (planned) {
+      runPlannedStep(step, planned);
+      return;
+    }
     step.state = "done";
     if (step.kind === "remind") {
       const who =
         step.summary.match(
           /a ([A-ZÁÉÍÓÚÑ][\wáéíóúñ]+ [A-ZÁÉÍÓÚÑ][\wáéíóúñ]+)/,
         )?.[1] ?? "la paciente";
+      patientPaysAfterReminder(
+        state.charges.find(
+          (c) =>
+            c.status === "pending" &&
+            c.patient.alias === who &&
+            dayOf(c.appointmentAt) === dayOf(iso()),
+        ),
+      );
       step.result = `Listo, le escribí solo a ${who}.`;
     } else if (step.kind === "charge" || step.kind === "chargeNew") {
       const patient =
@@ -334,8 +723,37 @@ export function createMockBackend(options: MockOptions = {}) {
     }
   }
 
+  /** Sin acentos ni mayúsculas, para entender «Recuérdale» y «recuerdale». */
+  const plain = (v: string) =>
+    v.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+  const clock = (isoAt: string) =>
+    new Date(isoAt).toLocaleTimeString("es-MX", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "America/Mexico_City",
+    });
+
+  /** Pacientes a los que se refiere el texto: ganan los que coinciden con más palabras. */
+  function patientsNamed(text: string): Patient[] {
+    const words = new Set(plain(text).match(/[a-z]{3,}/g) ?? []);
+    let best = 0;
+    let found: Patient[] = [];
+    for (const patient of state.patients) {
+      const hits = plain(patient.alias)
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && words.has(w)).length;
+      if (hits > best) {
+        best = hits;
+        found = [patient];
+      } else if (hits > 0 && hits === best) found.push(patient);
+    }
+    return found;
+  }
+
   function assistantReply(text: string): void {
-    const lower = text.toLowerCase();
+    const lower = plain(text);
     let reply: ChatMessage;
     const base = {
       id: nextId("msg"),
@@ -347,53 +765,121 @@ export function createMockBackend(options: MockOptions = {}) {
     const todays = state.charges.filter(
       (c) => dayOf(c.appointmentAt) === today && c.status !== "cancelled",
     );
-    if (/recu[eé]rd|falta|pendiente/.test(lower)) {
-      const missing = todays.filter((c) => c.status === "pending");
-      if (missing.length === 0) {
-        reply = {
-          ...base,
-          text: "Hoy ya pagaron todos. No hay a quién recordarle.",
-        };
-      } else {
-        const plan = proposePlan(
-          missing.map((c) => ({
-            kind: "remind" as const,
-            summary: `Recordarle a ${c.patient.alias} (•••• ${c.patient.phoneLast4}) su pago de $${c.amountMinor / 100}.`,
-          })),
-          "assistant",
-        );
-        reply = {
-          ...base,
-          text: `Te propongo ${plan.steps.length} recordatorio(s). Apruébalos en Planes.`,
-          planId: plan.id,
-        };
-      }
-    } else if (/van|cu[aá]nto|resumen/.test(lower)) {
-      const paid = todays.filter((c) => c.status === "verified");
-      const total = paid.reduce((sum, c) => sum + c.amountMinor, 0);
-      reply = {
-        ...base,
-        text: `Van ${paid.length} de ${todays.length}: $${(total / 100).toLocaleString("es-MX")} confirmados por el banco.`,
-      };
-    } else if (/cobra/.test(lower)) {
+    const missing = todays.filter((c) => c.status === "pending");
+    const money = (minor: number) =>
+      `$${(minor / 100).toLocaleString("es-MX")}`;
+    const remindStep = (c: Charge) => ({
+      kind: "remind" as const,
+      summary: `Recordarle a ${c.patient.alias} (•••• ${c.patient.phoneLast4}) su pago de ${money(c.amountMinor)} de hoy ${clock(c.appointmentAt)}.`,
+      op: { kind: "remind" as const, id: c.id, at: iso() },
+    });
+    const propose = (
+      lead: string,
+      steps: Array<ReturnType<typeof remindStep>>,
+    ) => {
+      const plan = proposePlan(steps, "assistant");
+      return { ...base, text: lead, planId: plan.id };
+    };
+
+    // «Recuerda que…» guarda algo en la memoria; «recuérdale» le escribe a un paciente.
+    const remember = lower.match(/^\s*recuerda\s+(?:que\s+)?(\S[\s\S]*)$/);
+    if (remember) {
+      const raw = text.trim().replace(/^\s*recuerda\s+(?:que\s+)?/i, "");
+      const fact = `${raw.charAt(0).toUpperCase()}${raw.slice(1)}`.replace(
+        /[^.!?]$/,
+        "$&.",
+      );
+      const who = patientsNamed(raw);
+      const subject = who.length === 1 ? (who[0]?.alias ?? "") : "Consultorio";
       const plan = proposePlan(
         [
           {
-            kind: "chargeNew",
-            summary: `Cobrar $${state.me.profile.priceMinor / 100} a Marta Ruiz por su próxima consulta.`,
+            kind: "remember",
+            summary: `Guardar en la memoria (${subject}): «${fact}»`,
+            op: { kind: "remember", subject, fact },
           },
         ],
         "assistant",
       );
       reply = {
         ...base,
-        text: "Preparé el cobro. No sale nada hasta que lo apruebes.",
+        text: "Esto es lo que voy a recordar. Apruébalo y lo guardo.",
         planId: plan.id,
       };
+    } else if (/recuerdal|\bfalta|faltan|pendiente|quien debe/.test(lower)) {
+      const named = patientsNamed(text);
+      const namedMissing = missing.filter((c) =>
+        named.some((p) => p.id === c.patient.id),
+      );
+      if (named.length > 1) {
+        const list = named
+          .map((p) => {
+            const c = todays.find((x) => x.patient.id === p.id);
+            return c
+              ? `${p.alias} (hoy ${clock(c.appointmentAt)})`
+              : `${p.alias} (sin cita hoy)`;
+          })
+          .join(" o ");
+        reply = {
+          ...base,
+          text: `¿Cuál ${named[0]?.alias.split(" ")[0]}? Tienes ${named.length === 2 ? "dos" : named.length}: ${list}.`,
+        };
+      } else if (named.length === 1) {
+        reply = namedMissing.length
+          ? propose(
+              "Te dejo el recordatorio para aprobar. Solo le escribo a quien falta.",
+              namedMissing.map(remindStep),
+            )
+          : {
+              ...base,
+              text: `${named[0]?.alias} no tiene un pago pendiente hoy. No le escribo.`,
+            };
+      } else if (missing.length === 0) {
+        reply = {
+          ...base,
+          text: "Hoy ya pagaron todos. No hay a quién recordarle.",
+        };
+      } else {
+        reply = propose(
+          `Van ${todays.length - missing.length} de ${todays.length}. ${
+            missing.length === 1
+              ? `Solo falta ${missing[0]?.patient.alias}. Te dejo el recordatorio para aprobar.`
+              : `Faltan ${missing.map((c) => c.patient.alias).join(", ")}. Te dejo los recordatorios para aprobar.`
+          }`,
+          missing.map(remindStep),
+        );
+      }
+    } else if (/\bvan\b|cuanto|resumen|como voy/.test(lower)) {
+      const paid = todays.filter((c) => c.status === "verified");
+      const total = paid.reduce((sum, c) => sum + c.amountMinor, 0);
+      reply = {
+        ...base,
+        text: `Van ${paid.length} de ${todays.length}: ${money(total)} confirmados por el banco.`,
+      };
+    } else if (/cobra/.test(lower)) {
+      if (todays.length === 0) {
+        reply = {
+          ...base,
+          text: "Hoy no tienes citas. Agenda una desde «Nuevo» y te preparo el cobro.",
+        };
+      } else {
+        const paid = todays.filter((c) => c.status === "verified").length;
+        const sent = todays.filter((c) =>
+          ["offered", "sending", "pending"].includes(c.status),
+        );
+        reply = {
+          ...base,
+          text: `Hoy tienes ${todays.length} citas y todas ya tienen su cobro CoDi de ${money(state.me.profile.priceMinor)}: ${paid} pagaron${
+            sent.length
+              ? ` y falta ${sent.map((c) => c.patient.alias).join(", ")}`
+              : ""
+          }. No cobro dos veces.${sent.length ? " Si quieres, dime «recuérdale»." : ""}`,
+        };
+      }
     } else {
       reply = {
         ...base,
-        text: "Anotado. Si hay que cobrar o escribirle a alguien, primero te propongo un plan.",
+        text: "Anotado. Si hay que cobrar o escribirle a alguien, primero te lo propongo y tú apruebas.",
       };
     }
     state.chat.unshift(reply);
@@ -465,10 +951,22 @@ export function createMockBackend(options: MockOptions = {}) {
       },
     });
     startPayments();
+    startPatientFlow();
     return new Response(stream, {
       status: 200,
       headers: { "content-type": "text/event-stream" },
     });
+  }
+
+  function findPatients(query: string) {
+    const fold = (v: string) =>
+      v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+    const digits = query.replace(/\D/g, "").slice(-10);
+    return state.patients.filter(
+      (p) =>
+        (digits.length === 10 && p.phone === digits) ||
+        fold(p.alias) === fold(query),
+    );
   }
 
   const routes: Array<
@@ -646,7 +1144,10 @@ export function createMockBackend(options: MockOptions = {}) {
           bank: { status: "por-registrar" },
           channel: "en-corto",
         };
+        setBank(me, "por-registrar");
         accounts.set(phone, me);
+        ownStates.set(phone, emptySeed(me));
+        runBankWorker(phone, me);
         drafts.delete(phone);
         for (const s of sessions)
           if (s.phone === phone && s.scope === "signup") s.scope = "operator";
@@ -662,22 +1163,45 @@ export function createMockBackend(options: MockOptions = {}) {
       "operator",
     ],
     [
+      "POST",
+      /^\/me\/bank\/retry$/,
+      ({ session }) => {
+        const phone = session?.phone ?? "";
+        const me = accounts.get(phone) ?? state.me;
+        const status = me.bank.status;
+        if (status === "rechazada") {
+          setBank(me, "por-registrar");
+          runBankWorker(phone, me);
+        } else if (status === "activa")
+          return fail(409, "conflict", "Tu cuenta ya está activa.");
+        else if (status === "pendiente-manual")
+          return fail(
+            409,
+            "conflict",
+            "La estamos revisando a mano; no hace falta reintentar.",
+          );
+        return json(202, me);
+      },
+      "operator",
+    ],
+    [
       "PATCH",
       /^\/me$/,
       async ({ session, body }) => {
         const me = accounts.get(session?.phone ?? "") ?? state.me;
         const input = await body();
+        let bankChanged = false;
         if (Object.keys(input).length === 0)
           return fail(422, "unprocessable", "No hay cambios.");
         if (typeof input.clabe === "string") {
           if (!checkClabe(input.clabe).ok)
             return fail(422, "unprocessable", "Esa CLABE no es válida.");
           me.profile.clabeMasked = maskClabe(input.clabe);
-          me.bank.status = "por-registrar";
+          bankChanged = true;
         }
         if (typeof input.holder === "string") {
           me.profile.holder = input.holder;
-          me.bank.status = "por-registrar";
+          bankChanged = true;
         }
         for (const key of [
           "name",
@@ -691,6 +1215,10 @@ export function createMockBackend(options: MockOptions = {}) {
         if (input.specialty !== undefined) {
           if (input.specialty === null) me.profile.specialty = undefined;
           else me.profile.specialty = String(input.specialty);
+        }
+        if (bankChanged) {
+          setBank(me, "por-registrar");
+          runBankWorker(session?.phone ?? "", me);
         }
         return json(200, me);
       },
@@ -782,21 +1310,148 @@ export function createMockBackend(options: MockOptions = {}) {
       "POST",
       /^\/plans$/,
       async ({ body }) => {
-        const steps = (await body()).steps;
-        if (!Array.isArray(steps) || steps.length === 0 || steps.length > 20) {
+        const raw = (await body()).steps;
+        if (
+          !Array.isArray(raw) ||
+          raw.length === 0 ||
+          raw.length > 20 ||
+          raw.some((x) => typeof x !== "string" || x.length > 300)
+        ) {
           return fail(
-            422,
-            "unprocessable",
-            "El plan necesita de 1 a 20 pasos.",
+            400,
+            "bad_request",
+            "steps: de 1 a 20 textos de hasta 300 caracteres.",
           );
         }
-        return json(
-          201,
-          proposePlan(
-            steps.map((s) => ({ kind: "charge" as const, summary: String(s) })),
-            "app",
-          ),
-        );
+        const proposed: Array<
+          Pick<PlanStep, "kind" | "summary"> & { op?: RunOp }
+        > = [];
+        const moving = new Set<string>();
+        const texted = new Set<string>();
+        for (const [index, text] of (raw as string[]).entries()) {
+          const op = parseStep(text);
+          if (!op)
+            return fail(
+              422,
+              "unprocessable",
+              `Paso ${index + 1}: formato inválido o paso no permitido.`,
+            );
+          if (op.kind === "drafts") {
+            for (const entry of op.entries) {
+              const found = findPatients(entry.query);
+              const patient = found.length === 1 ? found[0] : undefined;
+              if (!patient)
+                return fail(
+                  422,
+                  "unprocessable",
+                  `No hay coincidencia única para ${entry.query}. Usa el teléfono de 10 dígitos; no se crearon cobros.`,
+                );
+              if (!patient.consent)
+                return fail(
+                  422,
+                  "unprocessable",
+                  "Falta consentimiento del paciente. No se crearon cobros.",
+                );
+              proposed.push({
+                kind: "chargeNew",
+                summary: `💸 *$${(entry.amountMinor / 100).toFixed(2)}* a *${patient.alias}* · ${formatDateTime(entry.appointmentAt)} · ${entry.concept}`,
+                op: { kind: "charge", entry, patientId: patient.id },
+              });
+            }
+          } else if (op.kind === "remind") {
+            const charge = chargeById(op.id);
+            if (!charge)
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: no encuentro esa cita.`,
+              );
+            if (Date.parse(op.at) <= now())
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: la fecha del recordatorio ya pasó.`,
+              );
+            proposed.push({
+              kind: "remind",
+              summary: `⏰ Recordarle a ${charge.patient.alias} su pago · ${formatDateTime(op.at)}`,
+              op,
+            });
+          } else if (op.kind === "attendance") {
+            const charge = chargeById(op.id);
+            if (!charge)
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: no encuentro esa cita.`,
+              );
+            const verb = {
+              attended: "asistió",
+              missed: "faltó",
+              cancelled: "canceló",
+            }[op.value];
+            proposed.push({
+              kind: "attendance",
+              summary: `📋 ${charge.patient.alias} ${verb}`,
+              op,
+            });
+          } else if (op.kind === "move") {
+            const charge = chargeById(op.id);
+            const problem = moveProblem(charge, op.at, moving);
+            if (!charge || problem)
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: ${problem}`,
+              );
+            moving.add(charge.id);
+            proposed.push({
+              kind: "move",
+              summary: `📆 Mover la cita de *${charge.patient.alias}* del ${formatDateTime(charge.appointmentAt)} al ${formatDateTime(op.at)}.`,
+              op,
+            });
+          } else if (op.kind === "message") {
+            if (index >= 3)
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: máximo 3 mensajes por plan.`,
+              );
+            const patient = state.patients.find((p) => p.phone === op.phone);
+            const problem = messageProblem(patient, texted);
+            if (!patient || problem)
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: ${problem}`,
+              );
+            texted.add(patient.phone);
+            proposed.push({
+              kind: "message",
+              summary: `✉️ Mensaje a *${patient.alias}*: «${op.text}»`,
+              op,
+            });
+          } else if (op.kind === "event") {
+            if (!state.connections.some((c) => c.state === "active"))
+              return fail(
+                422,
+                "unprocessable",
+                `Paso ${index + 1}: no hay un calendario conectado.`,
+              );
+            proposed.push({
+              kind: "event",
+              summary: `📅 Agendar *${op.title}* · ${formatDateTime(op.start)}`,
+              op,
+            });
+          } else {
+            proposed.push({
+              kind: "patient",
+              summary: `👤 Alta de *${op.alias}*`,
+              op,
+            });
+          }
+        }
+        return json(201, proposePlan(proposed, "app"));
       },
       "operator",
     ],
@@ -817,11 +1472,11 @@ export function createMockBackend(options: MockOptions = {}) {
       async ({ params, body }) => {
         const plan = state.plans.find((p) => p.id === params[0]);
         if (!plan) return fail(404, "not_found", "Ese plan no existe.");
-        if (plan !== pendingPlan())
+        if (!isOpen(plan))
           return fail(
             409,
             "conflict",
-            "Ese plan venció, ya se aprobó o fue reemplazado.",
+            "Ese plan venció, ya se decidió o lo reemplazó otro.",
           );
         const chosen = (await body()).steps;
         const wanted = Array.isArray(chosen)
@@ -1062,22 +1717,112 @@ export function createMockBackend(options: MockOptions = {}) {
     [
       "POST",
       /^\/connections\/([^/]+)\/connect$/,
-      ({ params, url }) => {
+      async ({ params, url, body, session }) => {
         const connection = state.connections.find(
           (c) => c.provider === params[0],
         );
         if (!connection)
           return fail(404, "not_found", "Esa conexión no existe.");
+        const input = await body();
+        if (Object.keys(input).length === 0) {
+          // Cookie del panel: sin cuerpo; el navegador vuelve a /oauth/callback.
+          if (connection.state === "active")
+            return fail(409, "conflict", "Ya está conectada.");
+          setTimeout(() => {
+            connection.state = "active";
+            connection.account = "l•••@gmail.com";
+            connection.connectedAt = iso();
+          }, 1500);
+          return json(200, {
+            url: `${url.origin}/ajustes?simulado=google-calendar`,
+          });
+        }
+        if (!["web", "app", "app-link"].includes(String(input.return)))
+          return fail(
+            400,
+            "bad_request",
+            "return debe ser web, app o app-link.",
+          );
         if (connection.state === "active")
           return fail(409, "conflict", "Ya está conectada.");
-        setTimeout(() => {
-          connection.state = "active";
-          connection.account = "l•••@gmail.com";
-          connection.connectedAt = iso();
-        }, 1500);
-        return json(200, {
-          url: `${url.origin}/ajustes?simulado=google-calendar`,
+        const outcome = options.calendarOutcome?.() ?? bootOutcome;
+        const request: OauthRequest = {
+          binding: token(),
+          state: token(),
+          ticket: token(),
+          sessionId: session?.id ?? "",
+          expiresAt: now() + 10 * 60_000,
+          ticketUntil: now() + 5 * 60_000,
+          outcome,
+          used: outcome !== "autorizado",
+        };
+        oauth.set(request.state, request);
+        // «Google» del simulador: vuelve directo a la app con el resultado.
+        const back = new URLSearchParams({
+          conexion: outcome,
+          proveedor: String(params[0]),
         });
+        if (outcome === "autorizado") {
+          back.set("state", request.state);
+          back.set("ticket", request.ticket);
+        }
+        return json(200, {
+          url: `${appUrl}#${back}`,
+          binding: request.binding,
+          expiresAt: new Date(request.expiresAt).toISOString(),
+        });
+      },
+      "operator",
+    ],
+    [
+      "POST",
+      /^\/connections\/([^/]+)\/complete$/,
+      async ({ params, body, session }) => {
+        const connection = state.connections.find(
+          (c) => c.provider === params[0],
+        );
+        if (!connection)
+          return fail(404, "not_found", "Esa conexión no existe.");
+        const input = await body();
+        const field = (key: string) => {
+          const value = input[key];
+          return typeof value === "string" && value.length === 43
+            ? value
+            : null;
+        };
+        const [stateKey, ticket, binding] = [
+          field("state"),
+          field("ticket"),
+          field("binding"),
+        ];
+        if (!stateKey || !ticket || !binding)
+          return fail(
+            400,
+            "bad_request",
+            "state, ticket y binding son de 43 caracteres.",
+          );
+        const request = oauth.get(stateKey);
+        if (
+          !request ||
+          request.used ||
+          request.ticket !== ticket ||
+          request.binding !== binding ||
+          request.sessionId !== session?.id ||
+          now() > request.expiresAt ||
+          now() > request.ticketUntil
+        )
+          return fail(
+            422,
+            "unprocessable",
+            "La autorización venció, ya se usó o no es de esta sesión. Vuelve a empezar.",
+          );
+        if (connection.state === "active")
+          return fail(409, "conflict", "Ya estaba conectada.");
+        request.used = true;
+        connection.state = "active";
+        connection.account = "l•••@gmail.com";
+        connection.connectedAt = iso();
+        return json(200, { connection });
       },
       "operator",
     ],
@@ -1128,9 +1873,21 @@ export function createMockBackend(options: MockOptions = {}) {
 
   async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith("/v1/"))
+    if (!url.pathname.startsWith("/v1/")) {
+      // El panel (cookie) cierra sesión fuera de /v1 y responde 200.
+      if (req.method === "POST" && url.pathname === "/auth/logout") {
+        cookieLogouts += 1;
+        return json(200, { status: "logged_out" });
+      }
       return fail(404, "not_found", "Ruta desconocida.");
+    }
     const path = url.pathname.slice(3);
+    if (unavailable)
+      return json(
+        503,
+        { error: { code: "unavailable", message: "No disponible por ahora." } },
+        { "retry-after": "60" },
+      );
     for (const [method, pattern, handler, access] of routes) {
       const match = path.match(pattern);
       if (!match || method !== req.method) continue;
@@ -1148,6 +1905,7 @@ export function createMockBackend(options: MockOptions = {}) {
           return fail(403, "signup_required", "Primero termina tu alta.");
         }
       }
+      if (session) state = ownStates.get(session.phone) ?? demoState;
       let parsed: Record<string, unknown> | null = null;
       return handler({
         req,
@@ -1170,13 +1928,36 @@ export function createMockBackend(options: MockOptions = {}) {
       handle(new Request(input, init)).catch(() =>
         fail(400, "bad_request", "Solicitud inválida."),
       ),
+    /** El worker del banco termina el registro: publica `bank.updated`. */
+    settleBank: (
+      status: "pendiente" | "activa" | "rechazada" | "pendiente-manual",
+      phone: string = DEMO_PHONE,
+    ) => {
+      setBank(accounts.get(phone) ?? state.me, status);
+      publish("bank.updated", { status });
+    },
+    /** El banco confirma un pago: `payment.verified` como si llegara de pey. */
+    verifyCharge: (chargeId: string) => {
+      const charge = chargeById(chargeId);
+      if (charge) setStatus(charge, "verified");
+    },
+    /** El paciente hace algo en WhatsApp: llega `patient.alert`. */
+    patientAlert,
+    /** El paciente pide mover su cita: nace un plan propio y su aviso. */
+    patientRequestsMove,
+    /** Todas las rutas /v1 contestan 503 `unavailable` (o dejan de hacerlo). */
+    setUnavailable: (value: boolean) => {
+      unavailable = value;
+    },
     /** Para pruebas: dispara un evento como si llegara del backend. */
     publish,
     /** Para pruebas: los eventos publicados (lo que llega por /events). */
     events: () => events.map((e) => ({ type: e.type, data: e.data })),
+    /** Para pruebas: cuántas veces se cerró la sesión del panel (cookie). */
+    cookieLogouts: () => cookieLogouts,
     stop: () => {
-      if (payTimer) clearInterval(payTimer);
-      payTimer = null;
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
     },
   };
 }

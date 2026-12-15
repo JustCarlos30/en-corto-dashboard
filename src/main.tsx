@@ -8,18 +8,30 @@ import { App } from "./App";
 import { RuntimeContext } from "./app/context";
 import { createRuntime } from "./app/runtime";
 import { AuthProvider } from "./auth/AuthProvider";
+import { relayConnectionToOpener } from "./lib/calendarConnect";
 
-const root = document.getElementById("root");
-if (!root) throw new Error("No existe #root en index.html");
+const rootEl = document.getElementById("root");
+if (!rootEl) throw new Error("No existe #root en index.html");
+const root: HTMLElement = rootEl;
 
-createRuntime().then((runtime) => {
-  createRoot(root).render(
-    <StrictMode>
-      <RuntimeContext.Provider value={runtime}>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
-      </RuntimeContext.Provider>
-    </StrictMode>,
-  );
-});
+// Ventana emergente de la conexión con Google: le pasa la vuelta a quien la
+// abrió (que guarda el binding) y se cierra, sin arrancar otra app.
+if (relayConnectionToOpener()) {
+  root.textContent = "Listo. Ya puedes cerrar esta ventana.";
+} else {
+  start();
+}
+
+function start() {
+  createRuntime().then((runtime) => {
+    createRoot(root).render(
+      <StrictMode>
+        <RuntimeContext.Provider value={runtime}>
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        </RuntimeContext.Provider>
+      </StrictMode>,
+    );
+  });
+}

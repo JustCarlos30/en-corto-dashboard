@@ -4,9 +4,11 @@ import { type FormEvent, useEffect, useState } from "react";
 import { errorMessage, unwrap } from "../api/client";
 import type { SignupDraft } from "../api/types";
 import { useApi } from "../app/context";
+import { usePageTitle } from "../app/usePageTitle";
 import { Loading } from "../components/ui";
 import { clabeError, cleanClabe } from "../lib/clabe";
 import { formatMoney, parsePesos } from "../lib/format";
+import { markOnboarding } from "../lib/onboarding";
 import { useAuth } from "./AuthProvider";
 
 interface Form {
@@ -52,6 +54,7 @@ export function validateSignup(form: Form): Errors {
 }
 
 export function Signup() {
+  usePageTitle("Crear tu cuenta");
   const api = useApi();
   const { finishSignup, logout } = useAuth();
   const [form, setForm] = useState<Form>(EMPTY);
@@ -124,6 +127,7 @@ export function Signup() {
     setError(null);
     try {
       await unwrap(api.POST("/signup/confirm"));
+      markOnboarding();
       await finishSignup();
     } catch (cause) {
       setError(errorMessage(cause));
@@ -173,11 +177,12 @@ export function Signup() {
             {field("clinic", "Consultorio", { maxLength: 60 })}
             {field("specialty", "Especialidad (opcional)", { maxLength: 40 })}
             <div className="grid-2">
-              {field("price", "Precio de consulta ($)", {
+              {field("price", "Precio de la consulta (pesos)", {
                 inputMode: "decimal",
               })}
-              {field("deposit", "Anticipo ($, 0 = sin anticipo)", {
+              {field("deposit", "Anticipo (pesos)", {
                 inputMode: "decimal",
+                placeholder: "Déjalo vacío si no pides anticipo",
               })}
             </div>
             {field("clabe", "CLABE (18 dígitos)", {
@@ -200,7 +205,7 @@ export function Signup() {
             <h1>¿Todo bien?</h1>
             <p className="muted">
               Así queda tu cuenta. Al confirmar registramos tu CLABE con el
-              banco.
+              banco y después te ayudo a dejarla lista.
             </p>
             <dl className="summary">
               <dt>Nombre</dt>

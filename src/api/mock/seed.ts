@@ -1,5 +1,5 @@
-// Datos de demo del simulador: los mismos de la landing (12 citas de $550,
-// Ana paga, Luis manda captura y sigue pendiente).
+// Datos de demo del simulador: los mismos de la landing (Mariana, nutrióloga;
+// 12 citas de $550, 11 pagadas y falta Luis Peña; hay otro Luis, Ramírez).
 import { formatDate, shiftDay, todayMx } from "../../lib/format";
 import type {
   Charge,
@@ -29,70 +29,70 @@ interface SeedPatient {
 const TODAY: SeedPatient[] = [
   {
     alias: "Ana López",
-    phone: "5598765432",
+    phone: "5555010001",
     time: "09:00",
     status: "verified",
   },
   {
     alias: "Marta Ruiz",
-    phone: "5523456781",
+    phone: "5555010002",
     time: "09:40",
     status: "verified",
   },
   {
     alias: "Jorge Salinas",
-    phone: "5534567812",
+    phone: "5555010003",
     time: "10:20",
     status: "verified",
   },
   {
     alias: "Sofía Herrera",
-    phone: "5545678123",
+    phone: "5555010004",
     time: "11:00",
     status: "verified",
   },
   {
     alias: "Daniel Ortega",
-    phone: "5556781234",
+    phone: "5555010005",
     time: "11:40",
     status: "verified",
   },
   {
     alias: "Paola Medina",
-    phone: "5567812345",
+    phone: "5555010006",
     time: "12:20",
     status: "verified",
   },
-  { alias: "Luis Peña", phone: "3481332885", time: "13:00", status: "pending" },
+  { alias: "Luis Peña", phone: "5555010007", time: "13:00", status: "pending" },
   {
     alias: "Carmen Vidal",
-    phone: "5578123456",
+    phone: "5555010008",
     time: "13:40",
     status: "verified",
   },
   {
     alias: "Ricardo Ibarra",
-    phone: "5581234567",
+    phone: "5555010009",
     time: "16:00",
-    status: "pending",
+    status: "verified",
   },
   {
     alias: "Fernanda Cruz",
-    phone: "5512345670",
+    phone: "5555010010",
     time: "16:40",
-    status: "pending",
+    status: "verified",
   },
   {
     alias: "Héctor Rangel",
-    phone: "5523456701",
+    phone: "5555010011",
     time: "17:20",
-    status: "pending",
+    status: "verified",
   },
   {
     alias: "Valeria Soto",
-    phone: "5534567012",
+    phone: "5555010012",
     time: "18:00",
-    status: "pending",
+    status: "verified",
   },
 ];
 
@@ -111,6 +111,11 @@ export interface SeedState {
   memory: MemoryFact[];
   connections: Connection[];
   prefs: Required<NotificationPreferences>;
+  /** teléfono → cuándo escribió por última vez (ventana de 24 h). */
+  inbox: Record<string, string>;
+  optedOut: string[];
+  /** Planes «Mover cita» pedidos por pacientes (para registrar su paso). */
+  patientMoves: Array<{ planId: string; chargeId: string; at: string }>;
 }
 
 /** Id opaco de paciente como el `publicId` del backend (24 hex, D9). */
@@ -130,14 +135,14 @@ export function seed(now: Date = new Date()): SeedState {
   patients.push({
     id: patientId(13),
     alias: "Luis Ramírez",
-    phone: "5590817263",
+    phone: "5555010013",
     consent: true,
     reminders: false,
   });
   patients.push({
     id: patientId(14),
     alias: "Toño Garza",
-    phone: "5501928374",
+    phone: "5555010014",
     consent: false,
     reminders: false,
   });
@@ -231,6 +236,31 @@ export function seed(now: Date = new Date()): SeedState {
     },
   ];
 
+  // Un paciente pidió cambiar su cita: plan propio, aparte del de la operadora.
+  const ricardo = charges.find(
+    (c) => c.patient.alias === "Ricardo Ibarra" && c.attendance === "scheduled",
+  );
+  const patientMoves: SeedState["patientMoves"] = [];
+  if (ricardo) {
+    const moveTo = at(shiftDay(today, 1), "16:00");
+    plans.push({
+      id: "plan_2",
+      status: "pending",
+      source: "patient",
+      createdAt: new Date(now.getTime() - 9 * 60_000).toISOString(),
+      expiresAt: new Date(now.getTime() + 90 * 60_000).toISOString(),
+      steps: [
+        {
+          n: 1,
+          kind: "move",
+          summary: `Ricardo Ibarra pide mover su cita de hoy 16:00 al ${formatDate(shiftDay(today, 1))} a las 16:00.`,
+          state: "pending",
+        },
+      ],
+    });
+    patientMoves.push({ planId: "plan_2", chargeId: ricardo.id, at: moveTo });
+  }
+
   const chat: ChatMessage[] = [
     {
       id: "msg_1",
@@ -289,15 +319,19 @@ export function seed(now: Date = new Date()): SeedState {
     businessId: "biz_demo",
     phone: DEMO_PHONE,
     profile: {
-      name: "Laura Méndez",
-      clinic: "Consultorio Méndez",
+      name: "Mariana Lozano",
+      clinic: "Nutrición Lozano",
       specialty: "Nutrición",
       priceMinor: PRICE,
       depositMinor: 20_000,
       clabeMasked: "•••• 4019",
-      holder: "Laura Méndez Ruiz",
+      holder: "Mariana Lozano Pérez",
     },
-    bank: { status: "activa" },
+    bank: {
+      status: "activa",
+      message: "Tu cuenta está activa. Tus cobros CoDi llegan a ella.",
+      canRetry: false,
+    },
     channel: "en-corto",
   };
 
@@ -324,7 +358,7 @@ export function seed(now: Date = new Date()): SeedState {
       {
         id: "mem_3",
         subject: "Ana López",
-        fact: "Paga el anticipo de $200 y el resto al llegar.",
+        fact: "Prefiere citas por la mañana.",
         approvedAt: at(shiftDay(today, -1), "09:30"),
       },
     ],
@@ -340,7 +374,21 @@ export function seed(now: Date = new Date()): SeedState {
       planCreated: true,
       chatMessage: true,
       chargeUpdated: false,
+      patientAlert: true,
     },
+    // Último mensaje que cada paciente le escribió al consultorio (ventana de
+    // 24 h de WhatsApp): solo Luis Peña y Fernanda Cruz escribieron hace poco.
+    inbox: {
+      [patients[6]?.phone ?? ""]: new Date(
+        now.getTime() - 2 * 3_600_000,
+      ).toISOString(),
+      [patients[9]?.phone ?? ""]: new Date(
+        now.getTime() - 50 * 60_000,
+      ).toISOString(),
+    },
+    // Pacientes que pidieron BAJA (no se les escribe).
+    optedOut: [patients[10]?.phone ?? ""],
+    patientMoves,
   };
 }
 
@@ -348,4 +396,33 @@ function addMinutes(hhmm: string, minutes: number): string {
   const [h, m] = hhmm.split(":").map(Number);
   const total = (h ?? 0) * 60 + (m ?? 0) + minutes;
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** Cuenta nueva: sin pacientes, cobros, planes ni memoria. */
+export function emptySeed(me: DemoMe): SeedState {
+  return {
+    me,
+    patients: [],
+    charges: [],
+    plans: [],
+    chat: [],
+    memory: [],
+    connections: [
+      {
+        provider: "google-calendar",
+        name: "Google Calendar",
+        state: "disconnected",
+      },
+    ],
+    prefs: {
+      paymentVerified: true,
+      planCreated: true,
+      chatMessage: true,
+      chargeUpdated: false,
+      patientAlert: true,
+    },
+    inbox: {},
+    optedOut: [],
+    patientMoves: [],
+  };
 }

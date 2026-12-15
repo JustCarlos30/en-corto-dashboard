@@ -1,7 +1,9 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Link, useParams } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
+import type { Patient } from "../api/types";
 import { useApi } from "../app/context";
+import { useDebounced } from "../app/useDebounced";
 import { useResource } from "../app/useResource";
 import {
   Empty,
@@ -10,7 +12,12 @@ import {
   PageHeader,
   StatusBadge,
 } from "../components/ui";
-import { formatDateTime, formatMoney, formatPhone } from "../lib/format";
+import {
+  formatDateTime,
+  formatMoney,
+  formatPhone,
+  plural,
+} from "../lib/format";
 import {
   ALIAS_MAX,
   IMPORT_MAX,
@@ -20,14 +27,7 @@ import {
   rowProblem,
 } from "../lib/patients";
 
-function useDebounced<T>(value: T, ms = 250): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return debounced;
-}
+const PAGE = 50;
 
 export function Pacientes() {
   const api = useApi();
@@ -35,16 +35,48 @@ export function Pacientes() {
   const [panel, setPanel] = useState<"none" | "add" | "import">("none");
   const [notice, setNotice] = useState<string | null>(null);
   const query = useDebounced(q.trim());
+  const [extra, setExtra] = useState<{
+    items: Patient[];
+    cursor: string | null;
+  } | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const request = (cursor?: string) => ({
+    ...(query ? { q: query } : {}),
+    ...(cursor ? { cursor } : {}),
+    limit: PAGE,
+  });
   const list = useResource(
-    (signal) =>
-      unwrap(
-        api.GET("/patients", {
-          params: { query: { ...(query ? { q: query } : {}), limit: 200 } },
-          signal,
-        }),
-      ),
+    (signal) => {
+      setExtra(null);
+      setMoreError(null);
+      return unwrap(
+        api.GET("/patients", { params: { query: request() }, signal }),
+      );
+    },
     [api, query],
   );
+  const items = [...(list.data?.items ?? []), ...(extra?.items ?? [])];
+  const nextCursor = extra ? extra.cursor : (list.data?.nextCursor ?? null);
+
+  async function more() {
+    if (!nextCursor) return;
+    setLoadingMore(true);
+    setMoreError(null);
+    try {
+      const page = await unwrap(
+        api.GET("/patients", { params: { query: request(nextCursor) } }),
+      );
+      setExtra((prev) => ({
+        items: [...(prev?.items ?? []), ...page.items],
+        cursor: page.nextCursor,
+      }));
+    } catch (cause) {
+      setMoreError(errorMessage(cause));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   const saved = (text: string) => {
     setPanel("none");
@@ -99,7 +131,7 @@ export function Pacientes() {
         <Loading label="Cargando pacientes" />
       ) : list.error && !list.data ? (
         <ErrorState error={list.error} onRetry={list.reload} />
-      ) : list.data?.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <Empty
           title={
             query
@@ -111,21 +143,42 @@ export function Pacientes() {
             "Agrégalos uno por uno o pega tu lista de Excel o contactos."}
         </Empty>
       ) : (
-        <ul className="list" aria-label="Pacientes" aria-busy={list.refreshing}>
-          {list.data?.items.map((p) => (
-            <li key={p.id}>
-              <Link to={`/pacientes/${p.id}`} className="list-row">
-                <span className="who">
-                  <strong>{p.alias}</strong>
-                  <span className="muted mono">{formatPhone(p.phone)}</span>
-                </span>
-                <span className={`badge ${p.consent ? "ok-soft" : "muted"}`}>
-                  {p.consent ? "Acepta cobros" : "Sin permiso"}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul
+            className="list"
+            aria-label="Pacientes"
+            aria-busy={list.refreshing}
+          >
+            {items.map((p) => (
+              <li key={p.id}>
+                <Link to={`/pacientes/${p.id}`} className="list-row">
+                  <span className="who">
+                    <strong>{p.alias}</strong>
+                    <span className="muted mono">{formatPhone(p.phone)}</span>
+                  </span>
+                  <span className={`badge ${p.consent ? "ok-soft" : "muted"}`}>
+                    {p.consent ? "Acepta cobros" : "Sin permiso"}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {nextCursor && (
+            <button
+              className="btn block"
+              type="button"
+              onClick={more}
+              disabled={loadingMore}
+            >
+              {loadingMore ? "Cargando…" : "Cargar más"}
+            </button>
+          )}
+          {moreError && (
+            <p className="error" role="alert">
+              {moreError}
+            </p>
+          )}
+        </>
       )}
     </section>
   );
@@ -258,7 +311,9 @@ function ImportPatients({
 
   async function save() {
     if (toFix > 0)
-      return setError(`Corrige ${toFix} fila(s) antes de guardar.`);
+      return setError(
+        `Corrige ${plural(toFix, "fila", "filas")} antes de guardar.`,
+      );
     setBusy(true);
     setError(null);
     try {
@@ -274,7 +329,7 @@ function ImportPatients({
         }),
       );
       onSaved(
-        `Guardé ${result.saved} paciente(s)${result.skipped ? `; ${result.skipped} ya existían` : ""}.`,
+        `Guardé ${plural(result.saved, "paciente", "pacientes")}${result.skipped ? `; ${result.skipped} ya existían` : ""}.`,
       );
     } catch (cause) {
       setError(errorMessage(cause));
@@ -308,7 +363,7 @@ function ImportPatients({
       {rows.length > 0 && (
         <>
           <p className="hint" role="status">
-            {rows.length} paciente(s) detectados
+            {plural(rows.length, "paciente detectado", "pacientes detectados")}
             {toFix ? `, ${toFix} por corregir.` : ". Revisa antes de guardar."}
           </p>
           <label className="check">
@@ -425,7 +480,27 @@ export function PacienteDetalle() {
         <ErrorState error={patient.error} onRetry={patient.reload} />
       ) : p ? (
         <>
-          <PageHeader title={p.alias} />
+          <PageHeader title={p.alias}>
+            {p.consent && (
+              <>
+                <Link
+                  className="btn primary"
+                  to={`/nuevo?tipo=cobrar&paciente=${p.id}`}
+                >
+                  Cobrar
+                </Link>
+                <Link className="btn" to={`/nuevo?tipo=cita&paciente=${p.id}`}>
+                  Nueva cita
+                </Link>
+                <Link
+                  className="btn"
+                  to={`/nuevo?tipo=mensaje&paciente=${p.id}`}
+                >
+                  Escribirle
+                </Link>
+              </>
+            )}
+          </PageHeader>
           <dl className="summary card">
             <dt>Teléfono</dt>
             <dd className="mono">{formatPhone(p.phone)}</dd>

@@ -5,9 +5,9 @@
 /** Lo que el servidor manda al volver de Google (#login=…); nunca un secreto. */
 export const LOGIN_OUTCOMES: Record<string, string> = {
   "revisa-whatsapp":
-    "Te escribimos por WhatsApp. Responde Sí vincular y después entra aquí con Google.",
+    "Esa cuenta de Google todavía no está vinculada. Si te escribimos por WhatsApp para confirmarla, responde ahí; si no, entra con tu número y tu código.",
   "sin-vincular":
-    "Esa cuenta de Google no está vinculada. Primero escribe «Vincular Google» en WhatsApp.",
+    "Esa cuenta de Google no está vinculada a ninguna cuenta de En Corto. Entra con tu número y tu código.",
   "ya-vinculada":
     "Esa cuenta de Google ya está vinculada a otra operadora. Usa otra cuenta.",
   "sin-verificar":
@@ -20,7 +20,7 @@ export const LOGIN_OUTCOMES: Record<string, string> = {
 /** Mensaje para un resultado; con código, la confirmación de WhatsApp debe traer el mismo. */
 export function outcomeMessage(outcome: string, code?: string): string | null {
   if (outcome === "revisa-whatsapp" && code)
-    return `Te escribimos por WhatsApp. Responde Sí vincular solo si el código del mensaje es ${code}; después entra aquí con Google.`;
+    return `Te escribimos por WhatsApp para confirmar tu cuenta de Google. Responde ahí solo si el código del mensaje es ${code}; si no, entra con tu número y tu código.`;
   return Object.hasOwn(LOGIN_OUTCOMES, outcome)
     ? (LOGIN_OUTCOMES[outcome] ?? null)
     : null;
