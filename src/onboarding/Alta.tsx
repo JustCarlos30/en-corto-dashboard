@@ -16,6 +16,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { DepositPicker } from "../components/DepositPicker";
 import { BrandMark, Icon } from "../components/Icon";
 import { FormSkeleton } from "../components/Skeleton";
+import { BUSINESS_OPTIONS, saveBusinessKind, vocab } from "../lib/business";
 import { formatMoney, parsePesos } from "../lib/format";
 import { markOnboarding } from "../lib/onboarding";
 import {
@@ -32,12 +33,15 @@ import {
   type FieldStep,
   firstMissing,
   holderOf,
+  kindLabel,
   loadAlta,
   maskClabe,
   mergeDraft,
   nextStep,
   previousStep,
+  reviewLabels,
   saveAlta,
+  stepCopy,
   stepError,
   stepNumber,
   yesHolder,
@@ -187,6 +191,7 @@ export function Alta() {
     setBusy(true);
     setError(null);
     try {
+      if (form.kind) saveBusinessKind(form.kind);
       await unwrap(api.PUT("/signup/draft", { body: draftBody(form) }));
       await unwrap(api.POST("/signup/confirm"));
       clearAlta();
@@ -203,6 +208,9 @@ export function Alta() {
   const showBack =
     step !== "loading" && step !== "review" && (count > 1 || fromReview);
   const errId = fieldErr ? "alta-input-error" : undefined;
+  const copy =
+    step !== "loading" && step !== "review" ? stepCopy(step, form.kind) : null;
+  const labels = reviewLabels(form.kind);
 
   return (
     <div className="alta-screen">
@@ -266,16 +274,17 @@ export function Alta() {
             <dl className="alta-review">
               {(
                 [
-                  ["name", "Nombre", form.name],
-                  ["clinic", "Consultorio", form.clinic],
+                  ["name", labels.name, form.name],
+                  ["kind", labels.kind, kindLabel(form.kind)],
+                  ["clinic", labels.clinic, form.clinic],
                   [
                     "price",
-                    "Consulta",
+                    labels.price,
                     formatMoney(parsePesos(form.price) ?? 0),
                   ],
-                  ["deposit", "Anticipo", depositReview(form)],
-                  ["clabe", "CLABE", maskClabe(form.clabe)],
-                  ["holder", "Titular", holderOf(form)],
+                  ["deposit", labels.deposit, depositReview(form)],
+                  ["clabe", labels.clabe, maskClabe(form.clabe)],
+                  ["holder", labels.holder, holderOf(form)],
                 ] as const
               ).map(([key, label, value]) => (
                 <div key={key} className="alta-row">
@@ -287,7 +296,7 @@ export function Alta() {
                     <button
                       className="btn ghost small"
                       type="button"
-                      aria-label={`${C.review.change} ${label.toLowerCase()}`}
+                      aria-label={`${C.review.change} ${label === label.toUpperCase() ? label : label.toLowerCase()}`}
                       disabled={busy}
                       onClick={() => change(key)}
                     >
@@ -320,18 +329,13 @@ export function Alta() {
             noValidate
             aria-labelledby="alta-title"
           >
-            <h1 id="alta-title">{C[step].title}</h1>
-            {step === "name" && (
-              <p className="alta-support">{C.name.support}</p>
-            )}
-            {step === "price" && (
-              <p className="alta-support">{C.price.support}</p>
-            )}
-            {step === "deposit" && (
-              <p className="alta-support">{C.deposit.support}</p>
-            )}
-            {step === "clabe" && (
-              <p className="alta-support">{clabeSupport(form.clabeMasked)}</p>
+            <h1 id="alta-title">{copy?.title}</h1>
+            {step !== "holder" && (
+              <p className="alta-support">
+                {step === "clabe"
+                  ? clabeSupport(form.clabeMasked)
+                  : copy?.support}
+              </p>
             )}
 
             {step === "name" && (
@@ -345,12 +349,39 @@ export function Alta() {
                   aria-invalid={fieldErr ? true : undefined}
                   aria-describedby={errId}
                   value={form.name}
-                  placeholder={C.name.placeholder}
+                  placeholder={copy?.placeholder}
                   autoComplete="name"
                   maxLength={60}
                   onChange={(e) => update({ name: e.target.value })}
                 />
               </Field>
+            )}
+            {step === "kind" && (
+              <>
+                <div className="alta-choices">
+                  {BUSINESS_OPTIONS.map((o) => (
+                    <button
+                      key={o.kind}
+                      className="alta-choice"
+                      type="button"
+                      aria-pressed={form.kind === o.kind}
+                      onClick={() => {
+                        const next = { ...form, kind: o.kind };
+                        setForm(next);
+                        advance("kind", next);
+                      }}
+                    >
+                      <span className="alta-choice-label">{o.label}</span>
+                      <span className="alta-choice-detail">{o.examples}</span>
+                    </button>
+                  ))}
+                </div>
+                {fieldErr && (
+                  <p id="alta-input-error" className="error" role="alert">
+                    {fieldErr}
+                  </p>
+                )}
+              </>
             )}
             {step === "clinic" && (
               <Field id="alta-input" error={fieldErr}>
@@ -363,7 +394,7 @@ export function Alta() {
                   aria-invalid={fieldErr ? true : undefined}
                   aria-describedby={errId}
                   value={form.clinic}
-                  placeholder={C.clinic.placeholder}
+                  placeholder={copy?.placeholder}
                   autoComplete="organization"
                   maxLength={60}
                   onChange={(e) => update({ clinic: e.target.value })}
@@ -395,12 +426,14 @@ export function Alta() {
             {step === "deposit" && (
               <DepositPicker
                 big
-                legend={C.deposit.title}
+                legend={copy?.title ?? ""}
                 value={form.deposit}
                 onChange={(deposit) => update({ deposit })}
                 priceMinor={
                   stepError("price", form) ? null : parsePesos(form.price)
                 }
+                client={vocab(form.kind).client}
+                visit={vocab(form.kind).visit}
                 error={fieldErr}
               />
             )}
@@ -425,7 +458,7 @@ export function Alta() {
                     errId ? `alta-clabe-count ${errId}` : "alta-clabe-count"
                   }
                   value={form.clabe}
-                  placeholder={C.clabe.placeholder}
+                  placeholder={copy?.placeholder}
                   inputMode="numeric"
                   autoComplete="off"
                   maxLength={22}
@@ -484,11 +517,12 @@ export function Alta() {
                 )}
               </>
             )}
-            {(step !== "holder" || form.holderSelf === false) && (
-              <button className="btn primary big block" type="submit">
-                {C.next}
-              </button>
-            )}
+            {step !== "kind" &&
+              (step !== "holder" || form.holderSelf === false) && (
+                <button className="btn primary big block" type="submit">
+                  {C.next}
+                </button>
+              )}
           </form>
         )}
       </main>

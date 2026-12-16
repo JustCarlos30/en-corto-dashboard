@@ -2,12 +2,14 @@ import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
 import type { Patient } from "../api/types";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useDebounced } from "../app/useDebounced";
 import { useResource } from "../app/useResource";
 import { Process, ProcessRow } from "../components/Process";
 import { DetailSkeleton, ListSkeleton, Spinner } from "../components/Skeleton";
 import { Empty, ErrorState, PageHeader, StatusBadge } from "../components/ui";
+import { cap, NEUTRAL, theVisit, type Vocab } from "../lib/business";
 import {
   formatDateTime,
   formatMoney,
@@ -32,12 +34,16 @@ interface Registered {
   at: string;
 }
 
-/** El mensaje del chat después de agregar al paciente desde «Cobra tu primera consulta». */
-export function firstChargeText(alias: string): string {
-  return `Cóbrale a ${alias.trim()} la consulta de hoy`;
+/** El mensaje del chat después de agregar al cliente desde «Cobra tu primera cita». */
+export function firstChargeText(
+  alias: string,
+  v: Pick<Vocab, "visit"> = NEUTRAL,
+): string {
+  return `Cóbrale a ${alias.trim()} ${theVisit(v)} de hoy`;
 }
 
 export function Pacientes() {
+  const v = useVocab();
   const api = useApi();
   const navigate = useNavigate();
   // `?nuevo=1` abre «Agregar»; con `luego=cobrar`, al guardar va al chat con el cobro escrito.
@@ -96,7 +102,7 @@ export function Pacientes() {
 
   const saved = (text: string, alias?: string, added?: Registered) => {
     if (thenCharge && alias) {
-      navigate(`/?texto=${encodeURIComponent(firstChargeText(alias))}`);
+      navigate(`/?texto=${encodeURIComponent(firstChargeText(alias, v))}`);
       return;
     }
     setPanel("none");
@@ -107,7 +113,7 @@ export function Pacientes() {
 
   return (
     <section>
-      <PageHeader title="Pacientes">
+      <PageHeader title={v.Clients}>
         <button
           className="btn"
           type="button"
@@ -132,7 +138,7 @@ export function Pacientes() {
       )}
       {registered && (
         <div className="card registered" role="status">
-          <Process label="Registro del paciente">
+          <Process label={`Registro del ${v.client}`}>
             <ProcessRow
               agent="quien"
               text={`Registró a ${registered.name}`}
@@ -153,7 +159,7 @@ export function Pacientes() {
           {registered.consent && (
             <Link
               className="btn"
-              to={`/?texto=${encodeURIComponent(firstChargeText(registered.name))}`}
+              to={`/?texto=${encodeURIComponent(firstChargeText(registered.name, v))}`}
             >
               Cobrarle a {registered.name.split(" ")[0]}
             </Link>
@@ -168,7 +174,7 @@ export function Pacientes() {
       )}
 
       <label className="field search">
-        <span className="sr-only">Buscar paciente</span>
+        <span className="sr-only">Buscar {v.client}</span>
         <input
           type="search"
           value={q}
@@ -180,7 +186,7 @@ export function Pacientes() {
 
       {list.loading ? (
         <ListSkeleton
-          label="Cargando pacientes"
+          label={`Cargando ${v.clients}`}
           lead="none"
           trailing={["badge"]}
           rows={6}
@@ -192,7 +198,7 @@ export function Pacientes() {
           title={
             query
               ? "Nadie coincide con esa búsqueda."
-              : "Todavía no tienes pacientes."
+              : `Todavía no tienes ${v.clients}.`
           }
         >
           {!query &&
@@ -202,7 +208,7 @@ export function Pacientes() {
         <>
           <ul
             className="list"
-            aria-label="Pacientes"
+            aria-label={v.Clients}
             aria-busy={list.refreshing}
           >
             {items.map((p) => (
@@ -254,6 +260,7 @@ function AddPatient({
   onSaved: (text: string, alias?: string, added?: Registered) => void;
   onCancel: () => void;
 }) {
+  const v = useVocab();
   const api = useApi();
   const [alias, setAlias] = useState("");
   const [phone, setPhone] = useState("");
@@ -278,8 +285,8 @@ function AddPatient({
       );
       onSaved(
         result.saved
-          ? "Paciente guardado."
-          : "Ese teléfono ya estaba en tus pacientes.",
+          ? `${cap(v.client)} guardado.`
+          : `Ese teléfono ya estaba en tus ${v.clients}.`,
         alias.trim(),
         result.saved
           ? { name: alias.trim(), consent, at: new Date().toISOString() }
@@ -297,7 +304,7 @@ function AddPatient({
       className="card form"
       onSubmit={submit}
       noValidate
-      aria-label="Agregar paciente"
+      aria-label={`Agregar ${v.client}`}
     >
       <div className="grid-2">
         <label className="field">
@@ -358,6 +365,7 @@ function ImportPatients({
   onSaved: (text: string) => void;
   onCancel: () => void;
 }) {
+  const v = useVocab();
   const api = useApi();
   const [text, setText] = useState("");
   const [rows, setRows] = useState<ImportRow[]>([]);
@@ -369,7 +377,7 @@ function ImportPatients({
   function review() {
     const parsed = parseImport(text);
     setRows(parsed);
-    setError(parsed.length ? null : "No encontré pacientes en el texto.");
+    setError(parsed.length ? null : `No encontré ${v.clients} en el texto.`);
   }
 
   function update(index: number, patch: Partial<ImportRow>) {
@@ -398,7 +406,7 @@ function ImportPatients({
         }),
       );
       onSaved(
-        `Guardé ${plural(result.saved, "paciente", "pacientes")}${result.skipped ? `; ${result.skipped} ya existían` : ""}.`,
+        `Guardé ${plural(result.saved, v.client, v.clients)}${result.skipped ? `; ${result.skipped} ya existían` : ""}.`,
       );
     } catch (cause) {
       setError(errorMessage(cause));
@@ -408,10 +416,14 @@ function ImportPatients({
   }
 
   return (
-    <div className="card form" aria-label="Importar pacientes" role="group">
+    <div
+      className="card form"
+      aria-label={`Importar ${v.clients}`}
+      role="group"
+    >
       <label className="field">
         <span>
-          Pega una línea por paciente: nombre y teléfono, en cualquier orden
+          Pega una línea por {v.client}: nombre y teléfono, en cualquier orden
           (hasta {IMPORT_MAX}).
         </span>
         <textarea
@@ -432,7 +444,11 @@ function ImportPatients({
       {rows.length > 0 && (
         <>
           <p className="hint" role="status">
-            {plural(rows.length, "paciente detectado", "pacientes detectados")}
+            {plural(
+              rows.length,
+              `${v.client} detectado`,
+              `${v.clients} detectados`,
+            )}
             {toFix ? `, ${toFix} por corregir.` : ". Revisa antes de guardar."}
           </p>
           <label className="check">
@@ -528,6 +544,7 @@ function ImportPatients({
 }
 
 export function PacienteDetalle() {
+  const v = useVocab();
   const { id = "" } = useParams();
   const api = useApi();
   const patient = useResource(
@@ -540,11 +557,11 @@ export function PacienteDetalle() {
     <section>
       <p>
         <Link to="/pacientes" className="back">
-          ← Pacientes
+          ← {v.Clients}
         </Link>
       </p>
       {patient.loading ? (
-        <DetailSkeleton label="Cargando paciente" />
+        <DetailSkeleton label={`Cargando ${v.client}`} />
       ) : patient.error && !p ? (
         <ErrorState error={patient.error} onRetry={patient.reload} />
       ) : p ? (

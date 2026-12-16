@@ -56,8 +56,8 @@ export const AGENTS: Record<AgentId, Agent> = {
     shape: "nube",
     palette: "lima",
     face: "escucha",
-    does: "Habla contigo, arma el plan y te lo deja para aprobar.",
-    never: "Cobrar o escribirle a un paciente sin tu «sí».",
+    does: "Habla contigo y te propone qué cobrar, a quién y cuánto. Manda los cobros CoDi que apruebes.",
+    never: "Cobrar sin tu «sí». Primero te enseña a quién y cuánto.",
   },
   agenda: {
     id: "agenda",
@@ -65,8 +65,8 @@ export const AGENTS: Record<AgentId, Agent> = {
     shape: "agenda",
     palette: "crema",
     face: "lee",
-    does: "Lee tus citas del día y, si lo apruebas, las crea o las mueve.",
-    never: "Crear o mover una cita sin tu aprobación.",
+    does: "Lee tus citas del día. Si lo apruebas, crea o mueve citas.",
+    never: "Crear o mover una cita sin tu «sí».",
   },
   quien: {
     id: "quien",
@@ -74,7 +74,7 @@ export const AGENTS: Record<AgentId, Agent> = {
     shape: "etiqueta",
     palette: "gris",
     face: "propone",
-    does: "Averigua de qué paciente hablas. Si tienes dos Luis, te pregunta cuál.",
+    does: "Busca de qué cliente hablas. Si tienes dos Luis, te pregunta cuál.",
     never: "Adivinar a quién cobrarle.",
   },
   memoria: {
@@ -92,8 +92,8 @@ export const AGENTS: Record<AgentId, Agent> = {
     shape: "recibo",
     palette: "crema",
     face: "desconfia",
-    does: "Confirma los pagos con el banco. No es inteligencia artificial.",
-    never: "Contar un pago que el banco no confirmó: una captura no cuenta.",
+    does: "Confirma los pagos con el banco. No es inteligencia artificial: solo cuenta lo que el banco confirma.",
+    never: "Dar por pagado un cobro por una captura o un «ya pagué».",
   },
   recordatorio: {
     id: "recordatorio",
@@ -102,7 +102,7 @@ export const AGENTS: Record<AgentId, Agent> = {
     palette: "humo",
     face: "manda",
     does: "Le escribe solo a quien todavía no paga.",
-    never: "Escribirle a quien no dio permiso.",
+    never: "Escribirle a quien no dio permiso ni a quien ya pagó.",
   },
 };
 

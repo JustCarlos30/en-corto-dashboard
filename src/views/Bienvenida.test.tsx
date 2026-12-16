@@ -28,6 +28,7 @@ async function signUp(user: User) {
   const answer = async (q: string, v: string) =>
     user.type(await screen.findByRole("textbox", { name: q }), `${v}{Enter}`);
   await answer("¿Cómo te llamas?", "Mariana Soto");
+  await user.click(await screen.findByRole("button", { name: /^Consultorio/ }));
   await answer("¿Cómo se llama tu consultorio?", "Nutrición Soto");
   await answer("¿Cuánto cobras por consulta?", "700");
   await user.click(
@@ -75,7 +76,7 @@ function popupReturns(popup: unknown, href: string) {
 const REMINDER = /Tu agenda la conectas cuando quieras en/;
 
 describe("conecta tus herramientas", () => {
-  it("sale justo después de activar, sin «N de 6» ni «Salir»", async () => {
+  it("sale justo después de activar, sin «N de 7» ni «Salir»", async () => {
     const { user } = await mountApp({ phone: NEW_PHONE });
     await signUp(user);
     expect(
@@ -95,7 +96,7 @@ describe("conecta tus herramientas", () => {
     expect(within(agenda).getByText("Outlook Calendar, pronto")).toBeTruthy();
     expect(within(agenda).getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByText(/Gmail|Drive/)).toBeNull();
-    expect(screen.queryByText(/de 6/)).toBeNull();
+    expect(screen.queryByText(/de 7/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Salir" })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Secciones" })).toBeNull();
     expect(screen.queryByText("En vivo")).toBeNull();

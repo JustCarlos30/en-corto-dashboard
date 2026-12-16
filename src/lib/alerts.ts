@@ -74,8 +74,10 @@ export function describeAlert(
   >,
   charge: Known | undefined,
   fmt: { money: (minor: number) => string; when: (iso: string) => string },
+  /** La palabra del giro («paciente», «alumno»…); sin giro, «cliente». */
+  client = "cliente",
 ): AlertView {
-  const who = charge?.patient.alias ?? "Un paciente";
+  const who = charge?.patient.alias ?? `Un ${client}`;
   const cita = charge ? ` (cita del ${fmt.when(charge.appointmentAt)})` : "";
   const toCharge = {
     to: `/cobros/${alert.chargeId}`,
@@ -168,7 +170,7 @@ export function describeAlert(
     case "appointment_unconfirmed": {
       // Mismo texto que la app móvil (lib/alerts.ts); D30 en el backend.
       const name =
-        alert.alias?.trim() || charge?.patient.alias || "Tu paciente";
+        alert.alias?.trim() || charge?.patient.alias || `Tu ${client}`;
       const at = alert.appointmentAt ?? charge?.appointmentAt;
       const hour = at && !Number.isNaN(Date.parse(at)) ? formatTime(at) : null;
       return {

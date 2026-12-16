@@ -4,6 +4,7 @@
 // demás vive en «Más» y se puede pedir en el chat. Datos puros: las pruebas
 // revisan que cada destino exista como ruta.
 import type { IconName } from "../components/Icon";
+import { cap, NEUTRAL, type Vocab } from "./business";
 
 export interface NavItem {
   to: string;
@@ -35,101 +36,106 @@ export interface MenuSection {
   items: MenuItem[];
 }
 
-export const MORE_MENU: readonly MenuSection[] = [
-  {
-    title: "Tu día",
-    items: [
-      {
-        to: "/planes",
-        label: "Por aprobar",
-        help: "Lo que tu equipo propone y espera tu sí.",
-        icon: "aprobar",
-      },
-      {
-        to: "/agenda",
-        label: "Agenda",
-        help: "Tus citas día por día, con su cobro.",
-        icon: "agenda",
-      },
-      {
-        to: "/nuevo",
-        label: "Nuevo",
-        help: "Cobro, cita, recordatorio o mensaje en un formulario.",
-        icon: "nuevo",
-      },
-      {
-        to: "/pacientes",
-        label: "Pacientes",
-        help: "Busca, revisa su historial o agrega uno.",
-        icon: "pacientes",
-      },
-      {
-        to: "/cobros",
-        label: "Cobros",
-        help: "Cada cobro con su estado, por fechas.",
-        icon: "cobros",
-      },
-      {
-        to: "/pagos",
-        label: "Pagos",
-        help: "Solo lo que el banco confirmó, con su CEP.",
-        icon: "finanzas",
-      },
-      {
-        to: "/avisos",
-        label: "Avisos",
-        help: "Lo que tus pacientes hacen en WhatsApp.",
-        icon: "avisos",
-      },
-    ],
-  },
-  {
-    title: "Tu equipo",
-    items: [
-      {
-        to: "/historial",
-        label: "Lo que ha hecho tu equipo",
-        help: "Cada tarea: hecha, rechazada o por aprobar.",
-        icon: "historial",
-      },
-      {
-        to: "/equipo",
-        label: "Quién es quién",
-        help: "Qué hace cada uno y qué nunca hace sin ti.",
-        icon: "equipo",
-      },
-      {
-        to: "/alma",
-        label: "El alma de tu equipo",
-        help: "Voz, trato y reglas con las que habla.",
-        icon: "alma",
-      },
-    ],
-  },
-  {
-    title: "Tu cuenta",
-    items: [
-      {
-        to: "/conectores",
-        label: "Conectores",
-        help: "Banco (CoDi), Google Calendar, WhatsApp y lo que viene.",
-        icon: "conectores",
-      },
-      {
-        to: "/apariencia",
-        label: "Apariencia",
-        help: "Tema oscuro, claro o el del sistema.",
-        icon: "apariencia",
-      },
-      {
-        to: "/ajustes",
-        label: "Ajustes",
-        help: "Perfil, notificaciones, memoria, sesiones y salir.",
-        icon: "ajustes",
-      },
-    ],
-  },
-];
+/** «Más». «Pacientes» cambia según el giro del negocio (como en la app). */
+export function moreMenu(
+  v: Pick<Vocab, "Clients" | "clients"> = NEUTRAL,
+): MenuSection[] {
+  return [
+    {
+      title: "Tu día",
+      items: [
+        {
+          to: "/planes",
+          label: "Por aprobar",
+          help: "Lo que tu equipo propone y espera tu sí.",
+          icon: "aprobar",
+        },
+        {
+          to: "/agenda",
+          label: "Agenda",
+          help: "Tus citas día por día, con su cobro.",
+          icon: "agenda",
+        },
+        {
+          to: "/nuevo",
+          label: "Nuevo",
+          help: "Cobro, cita, recordatorio o mensaje en un formulario.",
+          icon: "nuevo",
+        },
+        {
+          to: "/pacientes",
+          label: v.Clients,
+          help: `Busca a tus ${v.clients}, revisa su historial o agrega uno.`,
+          icon: "pacientes",
+        },
+        {
+          to: "/cobros",
+          label: "Cobros",
+          help: "Cada cobro con su estado, por fechas.",
+          icon: "cobros",
+        },
+        {
+          to: "/pagos",
+          label: "Pagos",
+          help: "Solo lo que el banco confirmó, con su CEP.",
+          icon: "finanzas",
+        },
+        {
+          to: "/avisos",
+          label: "Avisos",
+          help: `Lo que tus ${v.clients} hacen en WhatsApp.`,
+          icon: "avisos",
+        },
+      ],
+    },
+    {
+      title: "Tu equipo",
+      items: [
+        {
+          to: "/historial",
+          label: "Actividad del equipo",
+          help: "Cada tarea: hecha, rechazada o por aprobar.",
+          icon: "historial",
+        },
+        {
+          to: "/equipo",
+          label: "Quién es quién",
+          help: "Qué hace cada uno y qué nunca hace sin ti.",
+          icon: "equipo",
+        },
+        {
+          to: "/alma",
+          label: "El alma de tu equipo",
+          help: "Voz, trato y reglas con las que habla.",
+          icon: "alma",
+        },
+      ],
+    },
+    {
+      title: "Tu cuenta",
+      items: [
+        {
+          to: "/conectores",
+          label: "Conectores",
+          help: "Banco (CoDi), Google Calendar, WhatsApp y lo que viene.",
+          icon: "conectores",
+        },
+        {
+          to: "/apariencia",
+          label: "Apariencia",
+          help: "Tema oscuro, claro o el del sistema.",
+          icon: "apariencia",
+        },
+        {
+          to: "/ajustes",
+          label: "Ajustes",
+          help: "Perfil, notificaciones, memoria, sesiones y salir.",
+          icon: "ajustes",
+        },
+      ],
+    },
+  ];
+}
 
 /** Título de la pestaña según la ruta (la más específica primero). */
 const TITLES: Array<[RegExp, string]> = [
@@ -139,7 +145,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/equipo/, "Tu equipo"],
   [/^\/alma/, "El alma de tu equipo"],
   [/^\/bienvenida/, "Bienvenida"],
-  [/^\/historial/, "Lo que ha hecho tu equipo"],
+  [/^\/historial/, "Actividad del equipo"],
   [/^\/feed/, "Feed"],
   [/^\/finanzas/, "Finanzas"],
   [/^\/conectores/, "Conectores"],
@@ -150,12 +156,15 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/cobros\/.+/, "Cobro"],
   [/^\/cobros/, "Cobros"],
   [/^\/pagos/, "Pagos"],
-  [/^\/pacientes\/.+/, "Paciente"],
-  [/^\/pacientes/, "Pacientes"],
   [/^\/ajustes/, "Ajustes"],
 ];
 
-export function titleFor(pathname: string): string {
+export function titleFor(
+  pathname: string,
+  v: Pick<Vocab, "client" | "Clients"> = NEUTRAL,
+): string {
+  if (/^\/pacientes\/.+/.test(pathname)) return cap(v.client);
+  if (/^\/pacientes/.test(pathname)) return v.Clients;
   return TITLES.find(([pattern]) => pattern.test(pathname))?.[1] ?? "Chat";
 }
 

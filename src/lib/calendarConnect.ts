@@ -197,7 +197,7 @@ export function connectErrorMessage(error: unknown): FlowMessage {
     if (error.status === 501)
       return {
         tone: "error",
-        text: "Las conexiones todavía no están activadas en este consultorio. Avísanos y lo activamos.",
+        text: "Las conexiones todavía no están activadas en tu cuenta. Avísanos y lo activamos.",
       };
     if (error.status === 503)
       return {
@@ -243,7 +243,7 @@ export function completeErrorMessage(error: unknown): FlowMessage {
       case 501:
         return {
           tone: "error",
-          text: "Las conexiones todavía no están activadas en este consultorio. Avísanos y lo activamos.",
+          text: "Las conexiones todavía no están activadas en tu cuenta. Avísanos y lo activamos.",
         };
       case 503:
         return {

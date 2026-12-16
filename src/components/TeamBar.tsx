@@ -1,6 +1,6 @@
 // Tu equipo, arriba al centro: los seis personajes. El que está trabajando
 // (escribiendo o con algo por aprobar) sube, lleva aro lima y su cuenta. Todo
-// el bloque es un enlace a «Lo que ha hecho tu equipo».
+// el bloque es un enlace a «Actividad del equipo».
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTeam } from "../app/team";

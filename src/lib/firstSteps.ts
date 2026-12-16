@@ -15,9 +15,11 @@
 // 5. Conecta tu calendario (opcional) — GET /connections, google-calendar activo.
 // Cada señal es null mientras carga o si falló: nada dice «no tienes
 // pacientes» sin saberlo.
+
 import type { BankStatus, Charge, Connection, Me, Patient } from "../api/types";
 import type { AgentId } from "./agents";
 import { BANK_PENDING_LINE } from "./bank";
+import { NEUTRAL, type Vocab } from "./business";
 
 export interface ClientsInfo {
   /** 0 = ninguno; 1 = al menos uno (la página es de un elemento). */
@@ -152,19 +154,22 @@ function bankStep(sig: AccountSignals): FirstStep {
 }
 
 /** Los pasos con su estado (cuatro, o cinco con el de WhatsApp), y cuál sigue. */
-export function firstSteps(sig: AccountSignals): Checklist {
+export function firstSteps(
+  sig: AccountSignals,
+  v: Pick<Vocab, "client" | "clients"> = NEUTRAL,
+): Checklist {
   const first = sig.clients?.firstName ?? null;
   const clients = sig.clients === null ? null : sig.clients.count > 0;
   const steps: FirstStep[] = [
     bankStep(sig),
     {
       id: "cliente",
-      title: "Agrega tu primer paciente",
+      title: `Agrega tu primer ${v.client}`,
       detail: null,
       state: state(clients),
       optional: false,
       agent: "quien",
-      actionLabel: "Agregar a mi primer paciente",
+      actionLabel: `Agregar a mi primer ${v.client}`,
       action: { href: "/pacientes?nuevo=1&luego=cobrar" },
     },
     {
@@ -185,13 +190,12 @@ export function firstSteps(sig: AccountSignals): Checklist {
       ? [
           {
             id: "whatsapp" as const,
-            title: "Pídele a tu paciente que te escriba por WhatsApp",
-            detail:
-              "Solo mientras WhatsApp aprueba las plantillas: el equipo puede escribirle si tu paciente te escribió en las últimas 24 horas.",
+            title: `Pídele a tu ${v.client} que te escriba por WhatsApp`,
+            detail: `Solo mientras WhatsApp aprueba las plantillas: el equipo puede escribirle si tu ${v.client} te escribió en las últimas 24 horas.`,
             state: state(sig.charges === null ? null : sig.charges.answered),
             optional: false,
             agent: "recordatorio" as const,
-            actionLabel: "Ver mis pacientes",
+            actionLabel: `Ver mis ${v.clients}`,
             action: { href: "/pacientes" },
           },
         ]

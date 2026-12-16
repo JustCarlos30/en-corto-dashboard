@@ -1,14 +1,16 @@
 // «Más»: todo lo que no está en el riel (agenda, pacientes, por aprobar,
 // cobros, equipo, alma, ajustes…). Nada se quitó: aquí vive todo.
 import { Link } from "react-router";
+import { useVocab } from "../app/business";
 import { useAuth, useMe } from "../auth/AuthProvider";
 import { Icon } from "../components/Icon";
 import { PageHeader } from "../components/ui";
-import { MORE_MENU } from "../lib/navigation";
+import { moreMenu } from "../lib/navigation";
 
 export function Mas() {
   const me = useMe();
   const { logout } = useAuth();
+  const menu = moreMenu(useVocab());
   return (
     <section aria-labelledby="t-mas">
       <PageHeader title="Más" />
@@ -20,7 +22,7 @@ export function Mas() {
           {me.profile.name} · {me.profile.clinic}
         </p>
       )}
-      {MORE_MENU.map((section) => (
+      {menu.map((section) => (
         <nav key={section.title} aria-label={section.title}>
           <h2 className="section-title">{section.title}</h2>
           <ul className="menu">

@@ -40,7 +40,7 @@ describe("la casa es el chat", () => {
     expect(
       await screen.findByRole("heading", {
         level: 1,
-        name: "Lo que ha hecho tu equipo",
+        name: "Actividad del equipo",
       }),
     ).toBeTruthy();
     const list = await screen.findByRole("list", {

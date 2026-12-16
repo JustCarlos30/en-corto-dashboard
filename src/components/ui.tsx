@@ -68,16 +68,17 @@ export function PageHeader({
   );
 }
 
+// Mismos nombres que la app móvil (lib/format.ts).
 const STATUS: Record<PaymentStatus, { label: string; tone: string }> = {
-  draft: { label: "Borrador", tone: "muted" },
-  offered: { label: "Enviado", tone: "info" },
+  draft: { label: "Sin cobrar", tone: "muted" },
+  offered: { label: "Ofrecido", tone: "info" },
   sending: { label: "Enviando", tone: "info" },
-  pending: { label: "Pendiente", tone: "warn" },
+  pending: { label: "Esperando al banco", tone: "warn" },
   // «¡Ya cayó!» solo cuando la API dice verified (banco + conciliación).
   verified: { label: "¡Ya cayó!", tone: "ok" },
   expired: { label: "Vencido", tone: "muted" },
   rejected: { label: "Rechazado", tone: "bad" },
-  unknown: { label: "Por confirmar", tone: "warn" },
+  unknown: { label: "Confirmando", tone: "warn" },
   cancelled: { label: "Cancelado", tone: "muted" },
 };
 

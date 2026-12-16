@@ -2686,6 +2686,16 @@ input.alta-input::placeholder {
     border-color 0.15s ease,
     background-color 0.15s ease;
 }
+.alta-choice-label,
+.alta-choice-detail {
+  display: block;
+}
+.alta-choice-detail {
+  margin-top: 0.2rem;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--ink-3);
+}
 .alta-choice:hover {
   border-color: var(--ink-3);
 }

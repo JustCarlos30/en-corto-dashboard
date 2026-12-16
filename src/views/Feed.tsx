@@ -1,10 +1,12 @@
 // El Feed: todo lo que cae, en una sola lista. Pagos confirmados («¡Ya
 // cayó!»), cobros enviados, vencidos o rechazados, recordatorios mandados,
 // pedidos de pacientes y los avisos de WhatsApp de esta sesión. Ver lib/feed.ts.
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { unwrap } from "../api/client";
 import type { Charge } from "../api/types";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { AgentAvatar } from "../components/AgentAvatar";
@@ -15,8 +17,8 @@ import { useLive } from "../events/EventsProvider";
 import { AGENTS } from "../lib/agents";
 import {
   buildFeed,
-  FEED_FILTERS,
   type FeedFilter,
+  feedFilters,
   filterFeed,
 } from "../lib/feed";
 import { formatDateTime, shiftDay, todayMx } from "../lib/format";
@@ -32,6 +34,7 @@ const TONE_LABEL = {
 } as const;
 
 export function Feed() {
+  const v = useVocab();
   const api = useApi();
   const { alerts, markAllRead } = useAlerts();
   const [filter, setFilter] = useState<FeedFilter>("todo");
@@ -91,8 +94,9 @@ export function Feed() {
         alerts,
         now: Date.now(),
         when: formatDateTime,
+        client: v.client,
       }),
-    [data.data, alerts],
+    [data.data, alerts, v.client],
   );
   const shown = filterFeed(items, filter);
 
@@ -104,10 +108,10 @@ export function Feed() {
       </h2>
       <p className="muted lead">
         Todo lo que cae, en un solo lugar: pagos que confirmó el banco, cobros,
-        recordatorios y lo que tus pacientes hacen en WhatsApp.
+        recordatorios y lo que tus {v.clients} hacen en WhatsApp.
       </p>
       <div className="tabs" role="group" aria-label="Qué ver">
-        {FEED_FILTERS.map((f) => (
+        {feedFilters(v).map((f) => (
           <button
             key={f.value}
             type="button"

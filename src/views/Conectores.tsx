@@ -1,21 +1,26 @@
 // Conectores: con qué trabaja tu equipo. El banco (CoDi) y Google Calendar con
 // su estado real (/me y /connections), WhatsApp como información (así le
 // escribimos a tus pacientes) y lo que viene, marcado «Próximamente».
+
+import { useVocab } from "../app/business";
 import { useMe } from "../auth/AuthProvider";
 import { Icon, type IconName } from "../components/Icon";
 import { BankCard, CalendarCard } from "../components/SetupCards";
 import { PageHeader } from "../components/ui";
+import { NEUTRAL, type Vocab } from "../lib/business";
 
-const SOON: { name: string; icon: IconName; text: string }[] = [
+const soon = (
+  v: Pick<Vocab, "client" | "clients"> = NEUTRAL,
+): { name: string; icon: IconName; text: string }[] => [
   {
     name: "Gmail",
     icon: "correo",
-    text: "Para que tu equipo lea los correos de tus pacientes.",
+    text: `Para que tu equipo lea los correos de tus ${v.clients}.`,
   },
   {
     name: "Google Drive",
     icon: "drive",
-    text: "Para guardar recetas y documentos de cada paciente.",
+    text: `Para guardar documentos de cada ${v.client}.`,
   },
   {
     name: "Outlook Calendar",
@@ -25,6 +30,7 @@ const SOON: { name: string; icon: IconName; text: string }[] = [
 ];
 
 export function Conectores() {
+  const v = useVocab();
   const me = useMe();
   return (
     <section aria-labelledby="t-conectores">
@@ -49,7 +55,7 @@ export function Conectores() {
             <h2 id="c-banco">Cuenta bancaria para CoDi</h2>
             <p className="muted small">
               Esta cuenta no tiene perfil propio: los cobros llegan a la cuenta
-              del consultorio que la administra.
+              del negocio que la administra.
             </p>
           </section>
         )}
@@ -61,13 +67,13 @@ export function Conectores() {
         />
         <section className="card" aria-labelledby="c-whatsapp">
           <h2 id="c-whatsapp">
-            <Icon name="mensajes" size={20} /> WhatsApp con tus pacientes
+            <Icon name="mensajes" size={20} /> WhatsApp con tus {v.clients}
           </h2>
           <p className="small">
             <span className="badge ok-soft">Incluido</span>{" "}
             {me.channel === "propio"
-              ? "Tus pacientes reciben los mensajes desde tu propio número."
-              : "Tus pacientes reciben los mensajes desde el número de En Corto."}
+              ? `Tus ${v.clients} reciben los mensajes desde tu propio número.`
+              : `Tus ${v.clients} reciben los mensajes desde el número de En Corto.`}
           </p>
           <p className="muted small">
             Ellos no instalan nada: les llega el cobro CoDi, sus recordatorios y
@@ -78,7 +84,7 @@ export function Conectores() {
       </div>
       <h2 className="section-title">Próximamente</h2>
       <ul className="soon-grid">
-        {SOON.map((s) => (
+        {soon(v).map((s) => (
           <li key={s.name} className="card soon">
             <Icon name={s.icon} size={22} />
             <div>

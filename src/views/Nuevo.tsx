@@ -3,10 +3,12 @@
 // `parseOperation` que el asistente) y lleva a Por aprobar. Aquí nunca
 // se crea un cobro directo: el formulario propone, la operadora aprueba y el
 // servidor verifica.
+
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
 import type { Charge, Patient } from "../api/types";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { useMe } from "../auth/AuthProvider";
@@ -14,6 +16,7 @@ import { ChargePicker, PatientPicker } from "../components/pickers";
 import { FormSkeleton, PicksSkeleton } from "../components/Skeleton";
 import { ErrorState, PageHeader } from "../components/ui";
 import { useEvents } from "../events/EventsProvider";
+import { cap } from "../lib/business";
 import { depositFor } from "../lib/deposit";
 import {
   formatDateTime,
@@ -151,6 +154,7 @@ function WhenPreview({ day, time }: { day: string; time: string }) {
 }
 
 export function Nuevo() {
+  const v = useVocab();
   const api = useApi();
   const [params, setParams] = useSearchParams();
   const kind = parseKind(params.get("tipo"));
@@ -200,7 +204,7 @@ export function Nuevo() {
       {hasPending && (
         <p className="notice" role="status">
           Ya tienes un plan tuyo por aprobar. Si preparas otro, reemplaza al
-          anterior. Los pedidos de pacientes no se tocan.
+          anterior. Los pedidos de tus {v.clients} no se tocan.
         </p>
       )}
       {kind === "cobrar" || kind === "cita" ? (
@@ -248,6 +252,7 @@ function ChargeForm({
   mode: "cobrar" | "cita";
   params: URLSearchParams;
 }) {
+  const v = useVocab();
   const api = useApi();
   const me = useMe();
   const base = useId();
@@ -265,7 +270,7 @@ function ChargeForm({
   const [amount, setAmount] = useState(price ? String(price / 100) : "");
   const [day, setDay] = useState(initial.day);
   const [time, setTime] = useState(initial.time);
-  const [concept, setConcept] = useState("Consulta");
+  const [concept, setConcept] = useState(() => cap(v.visit));
   // El anticipo de la cuenta (fijo, o su % de la consulta, al peso: D27).
   const [deposit, setDeposit] = useState(() => {
     const d = me.profile && price ? depositFor(price, me.profile) : 0;
@@ -292,7 +297,7 @@ function ChargeForm({
     const depositMinor = deposit.trim() ? parsePesos(deposit) : 0;
     if (!patient) next.patient = "Elige a quién se le cobra.";
     else if (!patient.consent)
-      next.patient = "Ese paciente no ha dado permiso de cobros.";
+      next.patient = `Ese ${v.client} no ha dado permiso de cobros.`;
     if (amountMinor === null || amountMinor <= 0)
       next.amount = "Escribe un importe, por ejemplo 550 o 550.50.";
     else if (amountMinor > AMOUNT_MAX_MINOR)
@@ -346,7 +351,7 @@ function ChargeForm({
     void propose(steps);
   }
 
-  if (loading) return <FormSkeleton label="Cargando paciente" />;
+  if (loading) return <FormSkeleton label={`Cargando ${v.client}`} />;
 
   return (
     <form
@@ -357,8 +362,8 @@ function ChargeForm({
     >
       <p className="muted small">
         {mode === "cita"
-          ? "En En Corto cada cita lleva su cobro: al aprobar el plan, el paciente recibe el cobro de esta cita."
-          : "Al aprobar el plan, el paciente recibe el cobro por CoDi. Solo cuenta como pagado cuando el banco lo confirma."}
+          ? `En En Corto cada cita lleva su cobro: al aprobar el plan, tu ${v.client} recibe el cobro de esta cita.`
+          : `Al aprobar el plan, tu ${v.client} recibe el cobro por CoDi. Solo cuenta como pagado cuando el banco lo confirma.`}
       </p>
       <PatientPicker
         value={patient}
@@ -372,7 +377,7 @@ function ChargeForm({
           label="Importe ($)"
           error={errors.amount}
           hint={
-            price ? `Tu consulta: ${formatMoney(price)}` : "Pesos, sin signo"
+            price ? `Tu ${v.visit}: ${formatMoney(price)}` : "Pesos, sin signo"
           }
         >
           {(a11y) => (
@@ -492,6 +497,7 @@ function useRecentCharges(preselected: string | null) {
 const UNPAID: Charge["status"][] = ["offered", "pending", "unknown"];
 
 function RemindForm({ params }: { params: URLSearchParams }) {
+  const v = useVocab();
   const base = useId();
   const { propose, busy, error } = usePropose();
   const preselected = params.get("cobro");
@@ -526,8 +532,8 @@ function RemindForm({ params }: { params: URLSearchParams }) {
       aria-label="Mandar recordatorio"
     >
       <p className="muted small">
-        Le recuerda al paciente que falta su pago, a la hora que elijas. Solo
-        sirve para citas que todavía no se pagan.
+        Le recuerda a tu {v.client} que falta su pago, a la hora que elijas.
+        Solo sirve para citas que todavía no se pagan.
       </p>
       {charges.loading ? (
         <PicksSkeleton label="Cargando citas" />
@@ -581,6 +587,7 @@ function RemindForm({ params }: { params: URLSearchParams }) {
 }
 
 function AttendanceForm({ params }: { params: URLSearchParams }) {
+  const v = useVocab();
   const base = useId();
   const { propose, busy, error } = usePropose();
   const preselected = params.get("cobro");
@@ -613,7 +620,7 @@ function AttendanceForm({ params }: { params: URLSearchParams }) {
       aria-label="Marcar asistencia"
     >
       <p className="muted small">
-        Anota si el paciente llegó. Esto no cobra ni le escribe al paciente.
+        Anota si tu {v.client} llegó. Esto no cobra ni le escribe.
       </p>
       {charges.loading ? (
         <PicksSkeleton label="Cargando citas" />
@@ -663,6 +670,7 @@ function AttendanceForm({ params }: { params: URLSearchParams }) {
 
 /** Reagendar: `Mover <cita> | <fecha nueva>`; la operadora aprueba en Por aprobar. */
 function RescheduleForm({ params }: { params: URLSearchParams }) {
+  const v = useVocab();
   const base = useId();
   const { propose, busy, error } = usePropose();
   const preselected = params.get("cobro");
@@ -704,8 +712,8 @@ function RescheduleForm({ params }: { params: URLSearchParams }) {
     >
       <p className="muted small">
         Cambia solo la fecha y la hora de la cita. El cobro no se toca: si ya
-        pagó, sigue pagado. Si el paciente te escribió en las últimas 24 horas,
-        se le avisa por WhatsApp; si no, tendrás que avisarle tú.
+        pagó, sigue pagado. Si tu {v.client} te escribió en las últimas 24
+        horas, se le avisa por WhatsApp; si no, tendrás que avisarle tú.
       </p>
       {charges.loading ? (
         <PicksSkeleton label="Cargando citas" />
@@ -760,6 +768,7 @@ function RescheduleForm({ params }: { params: URLSearchParams }) {
 
 /** Mensaje a un paciente: `Mensaje <teléfono> | <texto>`. */
 function MessageForm({ params }: { params: URLSearchParams }) {
+  const v = useVocab();
   const base = useId();
   const { propose, busy, error } = usePropose();
   const { patient, setPatient, loading } = usePrefilledPatient(
@@ -774,7 +783,7 @@ function MessageForm({ params }: { params: URLSearchParams }) {
     const clean = text.replace(/\s+/g, " ").trim();
     if (!patient) next.patient = "Elige a quién se lo mandas.";
     else if (!patient.consent)
-      next.patient = "Ese paciente no ha dado permiso para escribirle.";
+      next.patient = `Ese ${v.client} no ha dado permiso para escribirle.`;
     if (!clean) next.text = "Escribe el mensaje.";
     else if (clean.length > MESSAGE_MAX)
       next.text = `Máximo ${MESSAGE_MAX} letras.`;
@@ -788,17 +797,17 @@ function MessageForm({ params }: { params: URLSearchParams }) {
     void propose([messageStep(patient.phone, clean)]);
   }
 
-  if (loading) return <FormSkeleton label="Cargando paciente" />;
+  if (loading) return <FormSkeleton label={`Cargando ${v.client}`} />;
 
   return (
     <form
       className="card form"
       onSubmit={submit}
       noValidate
-      aria-label="Mensaje a un paciente"
+      aria-label={`Mensaje a un ${v.client}`}
     >
       <p className="notice">
-        Solo se le puede escribir si el paciente te escribió en las últimas 24
+        Solo se le puede escribir si tu {v.client} te escribió en las últimas 24
         horas. Si no, el plan no se prepara y te digo por qué.
       </p>
       <PatientPicker

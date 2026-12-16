@@ -1,10 +1,13 @@
-// Selectores de los formularios de «Nuevo»: paciente (con búsqueda) y cita.
+// Selectores de los formularios de «Nuevo»: cliente (con búsqueda) y cita.
+
 import { useId, useState } from "react";
 import { unwrap } from "../api/client";
 import type { Charge, Patient } from "../api/types";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useDebounced } from "../app/useDebounced";
 import { useResource } from "../app/useResource";
+import { cap } from "../lib/business";
 import { formatDateTime, formatMoney, formatPhone } from "../lib/format";
 import { PicksSkeleton } from "./Skeleton";
 
@@ -19,6 +22,7 @@ export function PatientPicker({
   error?: string;
   inputId: string;
 }) {
+  const v = useVocab();
   const api = useApi();
   const [q, setQ] = useState("");
   const query = useDebounced(q.trim());
@@ -39,7 +43,7 @@ export function PatientPicker({
   if (value) {
     return (
       <div className="field">
-        <span>Paciente</span>
+        <span>{cap(v.client)}</span>
         <div className="picked">
           <span>
             <strong>{value.alias}</strong>{" "}
@@ -62,14 +66,14 @@ export function PatientPicker({
 
   return (
     <fieldset className="field">
-      <legend>Paciente</legend>
+      <legend>{cap(v.client)}</legend>
       <input
         id={inputId}
         type="search"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Busca por nombre o teléfono"
-        aria-label="Buscar paciente"
+        aria-label={`Buscar ${v.client}`}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         maxLength={80}
@@ -81,19 +85,19 @@ export function PatientPicker({
         </small>
       )}
       {list.loading ? (
-        <PicksSkeleton label="Buscando pacientes" />
+        <PicksSkeleton label={`Buscando ${v.clients}`} />
       ) : list.error && !list.data ? (
         <p className="error" role="alert">
-          No pude buscar pacientes. Intenta de nuevo.
+          No pude buscar {v.clients}. Intenta de nuevo.
         </p>
       ) : list.data && list.data.items.length === 0 ? (
         <p className="muted small">
           {query
-            ? "Nadie coincide. Agrégalo en Pacientes."
-            : "Todavía no tienes pacientes. Agrégalos en Pacientes."}
+            ? `Nadie coincide. Agrégalo en ${v.Clients}.`
+            : `Todavía no tienes ${v.clients}. Agrégalos en ${v.Clients}.`}
         </p>
       ) : (
-        <ul className="picks" aria-label="Pacientes">
+        <ul className="picks" aria-label={v.Clients}>
           {list.data?.items.map((p) => (
             <li key={p.id}>
               <button

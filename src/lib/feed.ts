@@ -4,9 +4,11 @@
 // y los avisos de pacientes de esta sesión (`patient.alert`, que el backend no
 // guarda). No hay un endpoint de feed: el orden y las frases son de aquí.
 // Mismas reglas que la app móvil (src/lib/feed.ts de en-corto-mobile).
+
 import type { Charge, Payment, Plan } from "../api/types";
 import type { AgentId } from "./agents";
 import { describeAlert, type PatientAlert } from "./alerts";
+import { NEUTRAL, type Vocab } from "./business";
 import { formatMoney } from "./format";
 import { plainText } from "./team";
 
@@ -81,6 +83,8 @@ export interface FeedInput {
   now: number;
   /** Fecha y hora ya formateadas (así este módulo no depende de la zona). */
   when: (iso: string) => string;
+  /** La palabra del giro («paciente», «alumno»…); sin giro, «cliente». */
+  client?: string;
 }
 
 export function buildFeed({
@@ -90,6 +94,7 @@ export function buildFeed({
   alerts,
   now,
   when,
+  client = "cliente",
 }: FeedInput): FeedItem[] {
   const byCharge = new Map(charges.map((c) => [c.id, c]));
   const items: FeedItem[] = [];
@@ -132,9 +137,9 @@ export function buildFeed({
         id: `move-${p.id}`,
         at: p.createdAt,
         kind: "move-request",
-        title: "Un paciente quiere cambiar su cita",
+        title: `Un ${client} quiere cambiar su cita`,
         text: plainText(
-          p.steps[0]?.summary ?? "Un paciente pidió otro horario.",
+          p.steps[0]?.summary ?? `Un ${client} pidió otro horario.`,
         ),
         tone: "wait",
         agent: "agenda",
@@ -188,12 +193,17 @@ export function buildFeed({
 
 export type FeedFilter = "todo" | "pagos" | "cobros" | "pacientes";
 
-export const FEED_FILTERS: { value: FeedFilter; label: string }[] = [
-  { value: "todo", label: "Todo" },
-  { value: "pagos", label: "Pagos" },
-  { value: "cobros", label: "Cobros" },
-  { value: "pacientes", label: "Pacientes" },
-];
+/** Los filtros del Feed; el último se llama como el giro («Pacientes», «Alumnos»…). */
+export function feedFilters(
+  v: Pick<Vocab, "Clients"> = NEUTRAL,
+): { value: FeedFilter; label: string }[] {
+  return [
+    { value: "todo", label: "Todo" },
+    { value: "pagos", label: "Pagos" },
+    { value: "cobros", label: "Cobros" },
+    { value: "pacientes", label: v.Clients },
+  ];
+}
 
 export function filterFeed(
   items: readonly FeedItem[],

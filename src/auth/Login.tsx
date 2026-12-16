@@ -70,7 +70,7 @@ const PROOF: Array<{ agent: AgentId; title: string; text: string }> = [
   },
   {
     agent: "recordatorio",
-    title: "Tus pacientes solo usan WhatsApp.",
+    title: "Tus clientes solo usan WhatsApp.",
     text: "Reciben su cita ahí y pagan con CoDi desde la app de su banco.",
   },
   {
@@ -237,7 +237,7 @@ export function Login({ notice }: { notice?: string }) {
             <AgentAvatar agent="encorto" size={56} />
             <span className="brand">En Corto</span>
           </p>
-          <h1>Cobra tus consultas con CoDi.</h1>
+          <h1>Cobra tus citas con CoDi.</h1>
           <p className="login-lead">
             Tú apruebas cada cobro. El banco confirma cada pago.
           </p>

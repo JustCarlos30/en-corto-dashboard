@@ -21,8 +21,14 @@ async function answer(user: User, question: string, value: string) {
   await user.type(input, `${value}{Enter}`);
 }
 
+/** El tipo de negocio: un botón por opción, avanza al tocarlo. */
+async function pickKind(user: User, kind: RegExp = /^Consultorio/) {
+  await user.click(await screen.findByRole("button", { name: kind }));
+}
+
 async function toReview(user: User) {
   await answer(user, "¿Cómo te llamas?", "Mariana Lozano");
+  await pickKind(user);
   await answer(user, "¿Cómo se llama tu consultorio?", "Nutrición Lozano");
   await answer(user, "¿Cuánto cobras por consulta?", "550");
   await noDeposit(user);
@@ -45,6 +51,7 @@ async function noDeposit(user: User) {
 describe("alta: el anticipo", () => {
   async function toDeposit(user: User) {
     await answer(user, "¿Cómo te llamas?", "Mariana Lozano");
+    await pickKind(user);
     await answer(user, "¿Cómo se llama tu consultorio?", "Nutrición Lozano");
     await answer(user, "¿Cuánto cobras por consulta?", "500");
     return screen.findByRole("heading", {
@@ -140,20 +147,22 @@ describe("alta paso a paso", () => {
       }),
     ).toBeTruthy();
     expect(
-      screen.getByText("Son 6 pasos. Ten a la mano tu CLABE."),
+      screen.getByText(
+        "Así te llama tu equipo. Son 7 pasos; ten a la mano tu CLABE.",
+      ),
     ).toBeTruthy();
-    expect(screen.getByText("1 de 6")).toBeTruthy();
+    expect(screen.getByText("1 de 7")).toBeTruthy();
     // En el paso 1 no hay atrás.
     expect(screen.queryByRole("button", { name: "Atrás" })).toBeNull();
     expect(screen.queryByRole("log")).toBeNull();
-    expect(screen.queryByText(/equipo/i)).toBeNull();
+    expect(screen.queryByText(/La Agenda|El Banco/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Escribe tu nombre.",
     );
     await answer(user, "¿Cómo te llamas?", "Mariana Lozano");
-    expect(await screen.findByText("2 de 6")).toBeTruthy();
+    expect(await screen.findByText("2 de 7")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Atrás" }));
     expect(
       (
@@ -167,6 +176,7 @@ describe("alta paso a paso", () => {
   it("precio, anticipo, CLABE con contador y dígito de control", async () => {
     const { user } = await mountApp({ phone: NEW_PHONE });
     await answer(user, "¿Cómo te llamas?", "Mariana Lozano");
+    await pickKind(user);
     await answer(user, "¿Cómo se llama tu consultorio?", "Nutrición Lozano");
     expect(
       await screen.findByText(
@@ -175,7 +185,11 @@ describe("alta paso a paso", () => {
     ).toBeTruthy();
     await answer(user, "¿Cuánto cobras por consulta?", "550");
     await noDeposit(user);
-    expect(await screen.findByText("Ahí te llega lo que cobras.")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Para que los cobros CoDi lleguen directo a tu cuenta.",
+      ),
+    ).toBeTruthy();
     const input = screen.getByRole("textbox", { name: "Tu CLABE" });
     await user.type(input, "032180000118");
     expect(screen.getByText("12 de 18")).toBeTruthy();
@@ -188,6 +202,7 @@ describe("alta paso a paso", () => {
   it("titular de otra persona: aparece su campo", async () => {
     const { user } = await mountApp({ phone: NEW_PHONE });
     await answer(user, "¿Cómo te llamas?", "Mariana Lozano");
+    await pickKind(user);
     await answer(user, "¿Cómo se llama tu consultorio?", "Nutrición Lozano");
     await answer(user, "¿Cuánto cobras por consulta?", "550");
     await noDeposit(user);
@@ -209,9 +224,7 @@ describe("alta paso a paso", () => {
     expect(screen.getByText("$550")).toBeTruthy();
     expect(screen.getByText("•••• 9719")).toBeTruthy();
     expect(screen.queryByText(CLABE)).toBeNull();
-    await user.click(
-      screen.getByRole("button", { name: "Cambiar consultorio" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Cambiar negocio" }));
     await answer(user, "¿Cómo se llama tu consultorio?", "Consultorio Lozano");
     expect(
       await screen.findByRole("heading", { name: "Revisa y activa" }),
@@ -234,7 +247,7 @@ describe("alta paso a paso", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Tu CLABE" }),
     ).toBeTruthy();
-    expect(screen.getByText("5 de 6")).toBeTruthy();
+    expect(screen.getByText("6 de 7")).toBeTruthy();
     expect(
       screen.getByText("Ya teníamos •••• 9719. Escríbela completa otra vez."),
     ).toBeTruthy();
@@ -311,5 +324,60 @@ describe("alta paso a paso", () => {
         name: "Conecta tus herramientas",
       }),
     ).toBeTruthy();
+  });
+});
+
+describe("alta: tipo de negocio", () => {
+  it("pregunta el giro después del nombre, cambia las palabras y lo manda en specialty", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const { user } = await mountApp({
+      phone: NEW_PHONE,
+      intercept: async (req) => {
+        if (
+          new URL(req.url).pathname.endsWith("/signup/draft") &&
+          req.method === "PUT"
+        )
+          bodies.push(await req.json());
+        return undefined;
+      },
+    });
+    await answer(user, "¿Cómo te llamas?", "Mariana Lozano");
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "¿Qué tipo de negocio tienes?",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("2 de 7")).toBeTruthy();
+    // Sin elegir no avanza.
+    expect(screen.queryByRole("button", { name: "Continuar" })).toBeNull();
+    await pickKind(user, /^Clases o asesorías/);
+    expect(
+      await screen.findByText(
+        "Es el nombre que ven tus alumnos en WhatsApp y en sus cobros.",
+      ),
+    ).toBeTruthy();
+    await answer(user, "¿Cómo se llama tu negocio?", "Inglés con Mariana");
+    await answer(user, "¿Cuánto cobras por clase?", "400");
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "¿Pides anticipo para apartar la clase?",
+      }),
+    ).toBeTruthy();
+    await noDeposit(user);
+    await answer(user, "Tu CLABE", CLABE);
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Sí, a nombre de Mariana Lozano",
+      }),
+    );
+    await screen.findByRole("heading", { name: "Revisa y activa" });
+    expect(screen.getByText("Clases o asesorías")).toBeTruthy();
+    expect(screen.getByText("Precio por clase")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Activar mi cuenta" }));
+    await screen.findByRole("heading", { level: 1, name: /Listo|Conecta/ });
+    expect(bodies.at(-1)).toMatchObject({ specialty: "Clases o asesorías" });
+    expect(localStorage.getItem("en-corto.giro")).toBe("clases");
   });
 });

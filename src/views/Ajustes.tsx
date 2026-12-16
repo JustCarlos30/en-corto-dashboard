@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
 import type { Me, MeUpdate } from "../api/types";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { useAuth, useMe } from "../auth/AuthProvider";
@@ -9,6 +10,18 @@ import { DepositPicker } from "../components/DepositPicker";
 import { BankCard, CalendarCard } from "../components/SetupCards";
 import { RowsSkeleton } from "../components/Skeleton";
 import { ConfirmAction, Empty, ErrorState, PageHeader } from "../components/ui";
+import {
+  BUSINESS_OPTIONS,
+  type BusinessKind,
+  businessOption,
+  cap,
+  isBusinessKind,
+  kindFromSpecialty,
+  placeNoun,
+  resolveBusinessKind,
+  saveBusinessKind,
+  theVisit,
+} from "../lib/business";
 import {
   choiceFromProfile,
   type DepositChoice,
@@ -110,7 +123,18 @@ function ProfileCard({
 }) {
   const api = useApi();
   const { setMe } = useAuth();
+  const v = useVocab();
+  const place = cap(placeNoun(v));
+  const kind = resolveBusinessKind(profile.specialty);
+  // `specialty` guarda el giro; si es texto libre de antes («Nutrición»), se
+  // enseña aparte para no perderlo.
+  const freeSpecialty =
+    profile.specialty &&
+    !BUSINESS_OPTIONS.some((o) => o.specialty === profile.specialty)
+      ? profile.specialty
+      : "";
   const [editing, setEditing] = useState(false);
+  const [formKind, setFormKind] = useState<BusinessKind | "">(kind ?? "");
   const [form, setForm] = useState({
     name: profile.name,
     clinic: profile.clinic,
@@ -128,7 +152,7 @@ function ProfileCard({
     event.preventDefault();
     const price = parsePesos(form.price);
     if (form.name.trim().length < 2 || form.clinic.trim().length < 2)
-      return setError("Escribe nombre y consultorio.");
+      return setError(`Escribe tu nombre y el de ${v.place}.`);
     if (price === null || price < 100 || price > 10_000_000)
       return setError("El precio va de $1 a $100,000.");
     const depositIssue = depositError(deposit, price);
@@ -136,7 +160,9 @@ function ProfileCard({
     const body: MeUpdate = {};
     if (form.name.trim() !== profile.name) body.name = form.name.trim();
     if (form.clinic.trim() !== profile.clinic) body.clinic = form.clinic.trim();
-    if (form.specialty.trim() !== (profile.specialty ?? ""))
+    if (formKind && formKind !== kindFromSpecialty(profile.specialty))
+      body.specialty = businessOption(formKind).specialty;
+    else if (form.specialty.trim() !== (profile.specialty ?? ""))
       body.specialty = form.specialty.trim() || null;
     if (price !== profile.priceMinor) body.priceMinor = price;
     Object.assign(body, depositPatch(depositValues(deposit), profile));
@@ -144,6 +170,7 @@ function ProfileCard({
     setBusy(true);
     setError(null);
     try {
+      if (formKind) saveBusinessKind(formKind);
       setMe(await unwrap(api.PATCH("/me", { body })));
       setEditing(false);
       setSaved(true);
@@ -165,11 +192,17 @@ function ProfileCard({
           <dl className="summary">
             <dt>Nombre</dt>
             <dd>{profile.name}</dd>
-            <dt>Consultorio</dt>
+            <dt>{place}</dt>
             <dd>{profile.clinic}</dd>
-            <dt>Especialidad</dt>
-            <dd>{profile.specialty || "—"}</dd>
-            <dt>Consulta</dt>
+            <dt>Tipo de negocio</dt>
+            <dd>{kind ? businessOption(kind).label : "—"}</dd>
+            {freeSpecialty && (
+              <>
+                <dt>Especialidad</dt>
+                <dd>{freeSpecialty}</dd>
+              </>
+            )}
+            <dt>Precio por {v.visit}</dt>
             <dd>{formatMoney(profile.priceMinor)}</dd>
             <dt>Anticipo</dt>
             <dd>{depositSummary(profile, profile.priceMinor)}</dd>
@@ -200,7 +233,7 @@ function ProfileCard({
             <input value={form.name} maxLength={60} onChange={set("name")} />
           </label>
           <label className="field">
-            <span>Consultorio</span>
+            <span>{place}</span>
             <input
               value={form.clinic}
               maxLength={60}
@@ -208,15 +241,38 @@ function ProfileCard({
             />
           </label>
           <label className="field">
-            <span>Especialidad</span>
-            <input
-              value={form.specialty}
-              maxLength={40}
-              onChange={set("specialty")}
-            />
+            <span>Tipo de negocio</span>
+            <select
+              value={formKind}
+              onChange={(e) =>
+                setFormKind(
+                  isBusinessKind(e.target.value) ? e.target.value : "",
+                )
+              }
+            >
+              {!kind && <option value="">Sin elegir</option>}
+              {BUSINESS_OPTIONS.map((o) => (
+                <option key={o.kind} value={o.kind}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <span className="hint">
+              Cambia cómo te hablan la app y la web: {v.clients}, {v.visit}s.
+            </span>
           </label>
+          {freeSpecialty && (
+            <label className="field">
+              <span>Especialidad</span>
+              <input
+                value={form.specialty}
+                maxLength={40}
+                onChange={set("specialty")}
+              />
+            </label>
+          )}
           <label className="field">
-            <span>Consulta ($)</span>
+            <span>Precio por {v.visit} ($)</span>
             <input
               value={form.price}
               inputMode="decimal"
@@ -224,9 +280,13 @@ function ProfileCard({
             />
           </label>
           <div className="field">
-            <span id="perfil-anticipo">Anticipo para apartar la consulta</span>
+            <span id="perfil-anticipo">
+              Anticipo para apartar {theVisit(v)}
+            </span>
             <DepositPicker
-              legend="Anticipo para apartar la consulta"
+              legend={`Anticipo para apartar ${theVisit(v)}`}
+              client={v.client}
+              visit={v.visit}
               value={deposit}
               onChange={setDeposit}
               priceMinor={(() => {
@@ -235,7 +295,9 @@ function ProfileCard({
               })()}
             />
           </div>
-          <p className="hint">El teléfono no se cambia: es tu cuenta.</p>
+          {phone && (
+            <p className="hint">El teléfono no se cambia: es tu cuenta.</p>
+          )}
           {error && (
             <p className="error" role="alert">
               {error}
@@ -325,6 +387,7 @@ function Notifications() {
 
 /** «Avisarme de citas sin confirmar» (D30): optimista, con vuelta atrás si el servidor lo rechaza. */
 function UnconfirmedCard() {
+  const v = useVocab();
   const api = useApi();
   const { setMe } = useAuth();
   const me = useMe();
@@ -356,7 +419,7 @@ function UnconfirmedCard() {
       <h2 id="s-sin-confirmar">Citas sin confirmar</h2>
       <fieldset className="plain">
         <legend>Avisarme de citas sin confirmar</legend>
-        <p className="muted small">{unconfirmedHelp()}</p>
+        <p className="muted small">{unconfirmedHelp(v.client)}</p>
         {UNCONFIRMED_OPTIONS.map((o) => (
           <label key={o.value} className="check">
             <input
@@ -529,11 +592,12 @@ function Memory() {
 }
 
 function SoulCard() {
+  const v = useVocab();
   return (
     <section className="card" aria-labelledby="s-alma">
       <h2 id="s-alma">El alma de tu equipo</h2>
       <p className="muted small">
-        Cómo trabaja y cómo le habla tu equipo a tus pacientes: voz, trato,
+        Cómo trabaja y cómo le habla tu equipo a tus {v.clients}: voz, trato,
         presentación y reglas.
       </p>
       <Link className="btn soul-card-link" to="/alma">

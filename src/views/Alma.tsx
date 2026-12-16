@@ -1,10 +1,12 @@
 // «El alma de tu equipo»: cómo trabaja y habla tu equipo. Voz, trato,
 // presentación y reglas. Cambia cómo redacta y propone; no cambia que tú
 // apruebas todo.
+
 import { type FormEvent, useId, useState } from "react";
 import { Link } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
 import type { Soul, SoulInput } from "../api/types";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { FormSkeleton } from "../components/Skeleton";
@@ -27,6 +29,7 @@ const NOT_YET =
   "El alma de tu equipo todavía no está disponible. Vuelve a intentarlo más adelante.";
 
 export function Alma() {
+  const v = useVocab();
   const api = useApi();
   const soul = useResource(
     (signal) => unwrap(api.GET("/soul", { signal })),
@@ -39,7 +42,7 @@ export function Alma() {
         Cómo trabaja y habla tu equipo
       </h2>
       <p className="muted lead">
-        Aquí defines cómo trabaja y cómo le habla tu equipo a tus pacientes.
+        Aquí defines cómo trabaja y cómo le habla tu equipo a tus {v.clients}.
         Cambia cómo redacta y cómo propone; lo apruebas tú, como siempre.
       </p>
       {soul.loading ? (
@@ -95,6 +98,7 @@ export function SoulForm({
   initial: Soul;
   onSave: (input: SoulInput) => Promise<Soul>;
 }) {
+  const v = useVocab();
   const [saved, setSaved] = useState<Soul>(initial);
   const [form, setForm] = useState<SoulInput>(initial);
   const [status, setStatus] = useState<SaveState>("idle");
@@ -137,7 +141,7 @@ export function SoulForm({
         <fieldset className="plain choices">
           <legend>Voz</legend>
           <p className="hint">
-            Cómo suena tu equipo cuando le escribe a un paciente.
+            Cómo suena tu equipo cuando le escribe a un {v.client}.
           </p>
           {VOICES.map((v) => (
             <label key={v.id} className="choice">
@@ -160,7 +164,7 @@ export function SoulForm({
 
         <fieldset className="plain choices">
           <legend>Trato</legend>
-          <p className="hint">Cómo le habla al paciente.</p>
+          <p className="hint">Cómo le habla a tu {v.client}.</p>
           <div className="row wrap">
             {TREATMENTS.map((t) => (
               <label key={t.id} className="choice inline">
@@ -178,14 +182,14 @@ export function SoulForm({
 
         <div className="field">
           <label htmlFor={`${ids}-intro`}>
-            <span>Presentación del consultorio</span>
+            <span>Presentación de {v.place}</span>
           </label>
           <input
             id={`${ids}-intro`}
             value={form.introduction}
             aria-invalid={Boolean(errors.introduction)}
             aria-describedby={`${ids}-intro-n`}
-            placeholder="Soy el equipo de Nutrición Lozano…"
+            placeholder={`Soy el equipo de ${v.placeExample}…`}
             onChange={(e) => edit({ introduction: e.target.value })}
           />
           <span
@@ -254,8 +258,8 @@ export function SoulForm({
           Ejemplo <span className="badge muted">Texto de muestra</span>
         </h2>
         <p className="muted small">
-          Así sonaría un mensaje a un paciente. No sale de ningún modelo: es un
-          texto fijo que cambia con tu voz y tu trato.
+          Así sonaría un mensaje a un {v.client}. No sale de ningún modelo: es
+          un texto fijo que cambia con tu voz y tu trato.
         </p>
         <div className="soul-bubble" aria-live="polite">
           <p>{sampleMessage(form.voice, form.treatment)}</p>

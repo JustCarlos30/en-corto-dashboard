@@ -103,9 +103,17 @@ describe("aprobar un plan", () => {
     ).toBe(true);
   });
 
-  it("«Rechazar» descarta sin ejecutar pasos", async () => {
+  it("«Rechazar» pide confirmar (como la app) y descarta sin ejecutar pasos", async () => {
     const { requests, onDone } = setup();
     await userEvent.click(screen.getByRole("button", { name: "Rechazar" }));
+    expect(
+      screen.getByText("¿Rechazarlo? No se hace ningún paso."),
+    ).toBeTruthy();
+    expect(requests).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "No" }));
+    expect(requests).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Rechazar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sí, rechazar" }));
     expect(requests).toEqual([
       { path: "/v1/plans/plan_9/reject", body: undefined },
     ]);

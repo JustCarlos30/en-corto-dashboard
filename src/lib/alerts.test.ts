@@ -61,7 +61,16 @@ describe("avisos de pacientes", () => {
       undefined,
       fmt,
     );
-    expect(view.title).toBe("Un paciente te escribió");
+    // Sin giro, palabras neutras; con el del consultorio, «paciente».
+    expect(view.title).toBe("Un cliente te escribió");
+    expect(
+      describeAlert(
+        { kind: "patient_message", chargeId: "c9" },
+        undefined,
+        fmt,
+        "paciente",
+      ).title,
+    ).toBe("Un paciente te escribió");
   });
 
   it("un cobro enviado no se vende como pagado", () => {
@@ -129,12 +138,15 @@ describe("appointment_unconfirmed", () => {
       "Ana López no ha confirmado su cita de las 10:00.",
     );
     expect(describeAlert(unconfirmed, undefined, fmt).detail).toBe(
-      "Tu paciente no ha confirmado su cita.",
+      "Tu cliente no ha confirmado su cita.",
+    );
+    expect(describeAlert(unconfirmed, undefined, fmt, "alumno").detail).toBe(
+      "Tu alumno no ha confirmado su cita.",
     );
     expect(
       describeAlert({ ...unconfirmed, appointmentAt: "x" }, undefined, fmt)
         .detail,
-    ).toBe("Tu paciente no ha confirmado su cita.");
+    ).toBe("Tu cliente no ha confirmado su cita.");
   });
 
   it("ofrece tres atajos con las frases que el servidor entiende tal cual", () => {
