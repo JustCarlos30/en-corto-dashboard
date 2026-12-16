@@ -7,6 +7,7 @@
 import type { Payment, Plan, PlanStep } from "../api/types";
 import { AGENTS, type AgentId, agentForStep } from "./agents";
 import { formatMoney } from "./format";
+import { chargeLabel } from "./process";
 
 export type AgentActivity = "escribiendo" | "propone" | "en-espera";
 
@@ -118,10 +119,20 @@ const SOURCE: Record<Plan["source"], string> = {
   patient: "Lo pidió un cliente",
 };
 
+const isCharge = (st: PlanStep) =>
+  st.kind === "charge" || st.kind === "chargeNew";
+
 function doneLabel(st: PlanStep): string {
-  return st.kind === "charge" || st.kind === "chargeNew"
-    ? "Mandado, esperando al banco"
-    : "Hecho";
+  return isCharge(st) ? chargeLabel(st) : "Hecho";
+}
+
+/** Un cobro cancelado, vencido o al que faltó ya no cuenta como hecho. */
+function doneStatus(st: PlanStep): HistoryStatus {
+  const s = st.chargeState?.status;
+  return isCharge(st) &&
+    (s === "cancelled" || s === "expired" || s === "missed")
+    ? "off"
+    : "done";
 }
 
 function stepTask(plan: Plan, st: PlanStep): HistoryTask {
@@ -143,7 +154,7 @@ function stepTask(plan: Plan, st: PlanStep): HistoryTask {
     return { ...base, result, status: "failed", label: "Falló" };
   if (st.state === "skipped")
     return { ...base, result, status: "off", label: "No se hizo" };
-  return { ...base, result, status: "done", label: doneLabel(st) };
+  return { ...base, result, status: doneStatus(st), label: doneLabel(st) };
 }
 
 /**

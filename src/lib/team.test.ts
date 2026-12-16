@@ -133,3 +133,60 @@ describe("lo que ha hecho tu equipo", () => {
     expect(plainText("💸 Cobrar a *Ana*")).toBe("Cobrar a Ana");
   });
 });
+
+describe("lo hecho muestra el estado real del cobro (chargeState)", () => {
+  const charged = (
+    chargeState?: NonNullable<Plan["steps"][number]["chargeState"]>,
+  ) =>
+    teamHistory(
+      [
+        plan({
+          id: "p9",
+          status: "done",
+          steps: [
+            {
+              n: 1,
+              kind: "charge",
+              summary: "Cobro",
+              state: "done",
+              chargeState,
+            },
+          ],
+        }),
+      ],
+      [],
+    )[0]?.tasks[0];
+
+  it("pagado: la etiqueta del servidor y cuenta como hecho", () => {
+    const t = charged({
+      chargeId: "c1",
+      status: "paid",
+      label: "Pagado, confirmado por el banco",
+    });
+    expect(t?.label).toBe("Pagado, confirmado por el banco");
+    expect(t?.status).toBe("done");
+  });
+
+  it("confirmó su asistencia: hecho", () => {
+    const t = charged({
+      chargeId: "c1",
+      status: "confirmed",
+      label: "Confirmó su asistencia",
+    });
+    expect(t?.label).toBe("Confirmó su asistencia");
+    expect(t?.status).toBe("done");
+  });
+
+  it("cancelado, vencido o no llegó: apagado, no hecho", () => {
+    for (const status of ["cancelled", "expired", "missed"] as const) {
+      const t = charged({ chargeId: "c1", status, label: "Cancelado" });
+      expect(t?.status).toBe("off");
+      expect(t?.label).toBe("Cancelado");
+    }
+  });
+
+  it("sin chargeState sigue «Mandado, esperando al banco»", () => {
+    expect(charged()?.label).toBe("Mandado, esperando al banco");
+    expect(charged()?.status).toBe("done");
+  });
+});

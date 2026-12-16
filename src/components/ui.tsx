@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { errorMessage, isUnavailable } from "../api/client";
 import type { PaymentStatus } from "../api/types";
+import { TEST_MODE_TEXT, TEST_MODE_TITLE } from "../lib/bank";
 
 export function ErrorState({
   error,
@@ -118,6 +119,19 @@ export function ChargeBlockedNotice() {
     <p className="notice" role="status">
       <strong>Por ahora solo confirmo asistencia.</strong> {CHARGE_BLOCKED_TEXT}{" "}
       <Link to="/ajustes">Ver mi CLABE</Link>
+    </p>
+  );
+}
+
+/**
+ * Modo prueba (se cobra a la cuenta de prueba mientras la CLABE no está
+ * activa). Va arriba del chat; con `canCharge: false` toca el de arriba.
+ */
+export function TestModeNotice() {
+  return (
+    <p className="notice" role="status">
+      <strong>{TEST_MODE_TITLE}.</strong> {TEST_MODE_TEXT}{" "}
+      <Link to="/ajustes">Ver mi CLABE en Ajustes</Link>
     </p>
   );
 }

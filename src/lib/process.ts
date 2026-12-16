@@ -13,10 +13,30 @@ import { type AgentId, agentForStep } from "./agents";
  */
 export type StepTone = "wait" | "live" | "ok" | "bad" | "off";
 
-type Step = Pick<PlanStep, "kind" | "state" | "result">;
+type Step = Pick<PlanStep, "kind" | "state" | "result" | "chargeState">;
+export type ChargeState = NonNullable<PlanStep["chargeState"]>;
 
 const isCharge = (step: Step) =>
   step.kind === "charge" || step.kind === "chargeNew";
+
+/** Sin `chargeState` (backend de antes) un cobro hecho solo quedó mandado. */
+const WAITING_LABEL = "Mandado, esperando al banco";
+
+/**
+ * En qué va HOY el cobro de un paso hecho (D37): `waiting` sigue en curso;
+ * pagado, confirmado o asistió ya quedó; cancelado, vencido o faltó, no.
+ */
+export function chargeTone(status: ChargeState["status"]): StepTone {
+  if (status === "waiting") return "live";
+  if (status === "paid" || status === "confirmed" || status === "attended")
+    return "ok";
+  return "off";
+}
+
+/** La etiqueta de un cobro hecho: la del servidor o, sin ella, «Mandado…». */
+export function chargeLabel(step: Pick<Step, "chargeState">): string {
+  return step.chargeState?.label || WAITING_LABEL;
+}
 const isScheduled = (step: Step) => /^Programado para/.test(step.result ?? "");
 
 /** Con `running`, el plan ya se aprobó y el worker va paso por paso. */
@@ -31,8 +51,11 @@ export function stepTone(
     if (running) return "live";
     return planStatus === "pending" ? "wait" : "off";
   }
-  // Un cobro «hecho» solo quedó mandado: cuenta cuando el banco confirma.
-  return isCharge(step) || isScheduled(step) ? "live" : "ok";
+  // Un cobro «hecho» se lee por su estado de hoy; sin él, solo quedó mandado
+  // (cuenta cuando el banco confirma).
+  if (isCharge(step))
+    return step.chargeState ? chargeTone(step.chargeState.status) : "live";
+  return isScheduled(step) ? "live" : "ok";
 }
 
 /** En qué va un paso, en palabras; vacío cuando la marca ya lo dice. */
@@ -48,7 +71,7 @@ export function stepNote(
     if (planStatus === "pending") return "";
     return planStatus === "rejected" ? "Rechazado" : "No se hizo";
   }
-  if (isCharge(step)) return "Mandado, esperando al banco";
+  if (isCharge(step)) return chargeLabel(step);
   return isScheduled(step) ? (step.result as string).replace(/\*/g, "") : "";
 }
 

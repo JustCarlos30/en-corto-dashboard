@@ -30,9 +30,10 @@ import {
   Skeleton,
   SkeletonRegion,
 } from "../components/Skeleton";
-import { ErrorState } from "../components/ui";
+import { ErrorState, TestModeNotice } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
 import { agentForChatMessage, agentsForPlan } from "../lib/agents";
+import { chargeMode } from "../lib/bank";
 import { daySummary } from "../lib/day";
 import {
   type AccountSignals,
@@ -81,6 +82,11 @@ function InlinePlan({ planId, initial }: { planId: string; initial?: Plan }) {
       setRunning(false);
       plan.reload();
     }, [plan.reload]),
+  );
+  // El estado de cada cobro (chargeState) se lee del cobro en cada respuesta.
+  useLive(
+    ["charge.updated", "payment.verified"],
+    useCallback(() => plan.reload(), [plan.reload]),
   );
   const data = plan.data ?? initial;
   if (plan.error && !data)
@@ -388,6 +394,8 @@ export function Chat() {
         <h1 id="t-chat" className="sr-only">
           Chat con tu equipo
         </h1>
+        {/* Con `canCharge: false` el aviso de «solo asistencia» ya va arriba. */}
+        {chargeMode(me) === "test" && <TestModeNotice />}
         <div
           className="chat-log"
           role="log"

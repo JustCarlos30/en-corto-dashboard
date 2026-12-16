@@ -85,7 +85,11 @@ export function Ajustes() {
           </section>
         )}
         {me.profile && me.bank && (
-          <BankCard profile={me.profile} bank={me.bank} />
+          <BankCard
+            profile={me.profile}
+            bank={me.bank}
+            canCharge={me.canCharge}
+          />
         )}
         <CalendarCard from="/ajustes" />
         <Notifications />

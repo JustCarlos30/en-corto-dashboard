@@ -7,10 +7,10 @@ import { useCalendar } from "../app/calendar";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { useAuth } from "../auth/AuthProvider";
-import { bankView } from "../lib/bank";
+import { bankView, chargeMode, TEST_MODE_TITLE } from "../lib/bank";
 import { clabeError, cleanClabe } from "../lib/clabe";
 import { RowsSkeleton } from "./Skeleton";
-import { ErrorState } from "./ui";
+import { CHARGE_BLOCKED_TEXT, ErrorState } from "./ui";
 
 type Profile = NonNullable<Me["profile"]>;
 type BankInfo = NonNullable<Me["bank"]>;
@@ -19,11 +19,15 @@ type BankInfo = NonNullable<Me["bank"]>;
 export function BankLine({
   clabeMasked,
   bank,
+  canCharge,
 }: {
   clabeMasked: string;
   bank: BankInfo;
+  /** Con él (Ajustes) se dice si está en modo prueba o si no se cobra. */
+  canCharge?: boolean;
 }) {
   const view = bankView(bank.status, bank.message);
+  const mode = canCharge === undefined ? null : chargeMode({ canCharge, bank });
   return (
     <div className="bank-line" role="status">
       <p className="bank-line-main">
@@ -32,6 +36,16 @@ export function BankLine({
         <span className={`badge ${view.tone}`}>{view.label}</span>
       </p>
       {view.detail && <p className="bank-line-detail">{view.detail}</p>}
+      {mode === "test" && (
+        <p className="bank-line-detail">
+          <strong>{TEST_MODE_TITLE}:</strong> tus cobros CoDi llegan a una
+          cuenta de prueba de En Corto. Usa montos chicos para probar el cobro
+          por QR y por notificación.
+        </p>
+      )}
+      {mode === "blocked" && (
+        <p className="bank-line-detail">{CHARGE_BLOCKED_TEXT}</p>
+      )}
     </div>
   );
 }
@@ -72,11 +86,13 @@ export function BankCard({
   bank: info,
   title = "Cuenta bancaria",
   id = "s-banco",
+  canCharge,
 }: {
   profile: Profile;
   bank: BankInfo;
   title?: string;
   id?: string;
+  canCharge?: boolean;
 }) {
   const api = useApi();
   const { setMe } = useAuth();
@@ -116,7 +132,11 @@ export function BankCard({
   return (
     <section className="card" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
-      <BankLine clabeMasked={profile.clabeMasked} bank={info} />
+      <BankLine
+        clabeMasked={profile.clabeMasked}
+        bank={info}
+        canCharge={canCharge}
+      />
       <dl className="summary">
         <dt>Titular</dt>
         <dd>{profile.holder}</dd>
