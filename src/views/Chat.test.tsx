@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountApp, resetApp } from "../test/harness";
 
@@ -47,5 +47,21 @@ describe("Chat", () => {
         within(card).queryByRole("button", { name: "Aprobar todo" }),
       ).toBeNull(),
     );
+  });
+});
+
+describe("Chat: mensajes del equipo sin que ella escriba (D30)", () => {
+  it("el aviso de cita sin confirmar aparece en vivo y no manda nada", async () => {
+    const { backend, seen } = await mountApp({ path: "/chat" });
+    await screen.findByRole("textbox");
+    await act(async () => {
+      backend.simulateUnconfirmed();
+    });
+    expect(
+      await screen.findByText(/Luis Ramírez no ha confirmado su cita de las/),
+    ).toBeTruthy();
+    expect(
+      seen.some((r) => r.method === "POST" && r.path === "/v1/chat/messages"),
+    ).toBe(false);
   });
 });

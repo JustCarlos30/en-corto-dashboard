@@ -12,7 +12,7 @@ import { RowsSkeleton } from "../components/Skeleton";
 import { Empty, ErrorState, PageHeader } from "../components/ui";
 import { useAlerts } from "../events/AlertsProvider";
 import { useLive } from "../events/EventsProvider";
-import { describeAlert } from "../lib/alerts";
+import { chatDraftPath, describeAlert } from "../lib/alerts";
 import { formatDateTime, formatMoney, formatTime } from "../lib/format";
 
 const fmt = { money: formatMoney, when: formatDateTime };
@@ -172,6 +172,16 @@ export function Avisos() {
                       Escribirle
                     </Link>
                   )}
+                  {view.quick?.map((q) => (
+                    <Link
+                      key={q.text}
+                      className="btn small"
+                      to={chatDraftPath(q.text)}
+                      title="Deja el mensaje escrito en el chat; tú lo mandas"
+                    >
+                      {q.label}
+                    </Link>
+                  ))}
                   <button
                     className="btn ghost small"
                     type="button"

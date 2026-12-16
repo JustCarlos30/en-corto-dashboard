@@ -718,3 +718,77 @@ describe("simulador: avisos del paciente y disponibilidad", () => {
     );
   });
 });
+
+describe("simulador: aviso de citas sin confirmar (D30)", () => {
+  it("GET /me trae las horas y PATCH /me las cambia sin tocar el perfil", async () => {
+    const { req } = await signIn();
+    const me = (await (await req("/me")).json()) as {
+      unconfirmedAlertHours: number;
+      profile: unknown;
+    };
+    expect(me.unconfirmedAlertHours).toBe(2);
+    for (const hours of [0, 3, 1]) {
+      const res = await req("/me", {
+        method: "PATCH",
+        body: { unconfirmedAlertHours: hours },
+      });
+      expect(res.status).toBe(200);
+      const after = (await (await req("/me")).json()) as typeof me;
+      expect(after.unconfirmedAlertHours).toBe(hours);
+      expect(after.profile).toEqual(me.profile);
+    }
+  });
+
+  it("otro valor da 422 con el mensaje del servidor y no cambia nada", async () => {
+    const { req } = await signIn();
+    for (const bad of [4, -1, 1.5, "2", null]) {
+      const res = await req("/me", {
+        method: "PATCH",
+        body: { unconfirmedAlertHours: bad },
+      });
+      expect(res.status).toBe(422);
+      expect(
+        ((await res.json()) as { error: { message: string } }).error.message,
+      ).toBe(
+        "El aviso de citas sin confirmar es 0 (apagado), 1, 2 o 3 horas antes.",
+      );
+    }
+    const me = (await (await req("/me")).json()) as {
+      unconfirmedAlertHours: number;
+    };
+    expect(me.unconfirmedAlertHours).toBe(2);
+  });
+
+  it("avisa con alias y hora y deja el mensaje del equipo con push:false", async () => {
+    const { b, req } = await signIn();
+    const id = b.simulateUnconfirmed();
+    expect(id).toBeTruthy();
+    const events = b.events();
+    const alert = events.find((e) => e.type === "patient.alert");
+    expect(alert?.data).toMatchObject({
+      chargeId: id,
+      kind: "appointment_unconfirmed",
+      alias: "Luis Ramírez",
+    });
+    const chat = events.find((e) => e.type === "chat.message");
+    expect(chat?.data).toMatchObject({ role: "asistente", push: false });
+    const history = (await (await req("/chat/messages")).json()) as {
+      items: { id: string; role: string; text: string }[];
+    };
+    const msg = history.items[0];
+    expect(msg?.role).toBe("asistente");
+    expect(msg?.text).toContain("«recuérdale»");
+    const charge = (await (await req(`/charges/${id}`)).json()) as {
+      status: string;
+    };
+    expect(charge.status).toBe("offered");
+  });
+
+  it("apagado no avisa ni escribe en el chat", async () => {
+    const { b, req } = await signIn();
+    await req("/me", { method: "PATCH", body: { unconfirmedAlertHours: 0 } });
+    expect(b.simulateUnconfirmed()).toBeNull();
+    expect(b.events().some((e) => e.type === "patient.alert")).toBe(false);
+    expect(b.events().some((e) => e.type === "chat.message")).toBe(false);
+  });
+});

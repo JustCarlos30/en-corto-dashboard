@@ -1,6 +1,7 @@
 // Avisos de pacientes (`patient.alert`): el evento trae solo ids y el tipo; el
 // texto humano se arma aquí con el cobro que se consulta aparte.
 import type { AppEvent, Charge } from "../api/types";
+import { formatTime } from "./format";
 
 type AlertData = Extract<AppEvent["data"], { kind: unknown }>;
 export type AlertKind = AlertData["kind"];
@@ -15,6 +16,7 @@ export const ALERT_KINDS: readonly AlertKind[] = [
   "attendance_confirmed",
   "patient_unreachable",
   "payment_unanswered",
+  "appointment_unconfirmed",
 ];
 
 /** Los clientes deben ignorar los tipos que no conocen (contrato). */
@@ -32,6 +34,9 @@ export interface PatientAlert {
   chargeId: string;
   kind: AlertKind;
   planId?: string;
+  /** Solo `appointment_unconfirmed`: quién es y la hora de su cita. */
+  alias?: string;
+  appointmentAt?: string;
   read: boolean;
 }
 
@@ -44,13 +49,29 @@ export interface AlertView {
   toLabel: string;
   /** Hay que contestarle al paciente: ofrece «Escribirle». */
   canWrite: boolean;
+  /** Atajos que dejan un borrador en el chat (nunca se manda solo). */
+  quick?: { label: string; text: string }[];
 }
+
+/** Las frases que el servidor entiende tal cual ante un `appointment_unconfirmed` (D30). */
+export const UNCONFIRMED_QUICK = [
+  { label: "Recuérdale", text: "recuérdale" },
+  { label: "Liberar el espacio", text: "libera el espacio" },
+  { label: "Dejarla así", text: "déjala así" },
+] as const;
+
+/** `/chat?texto=…`: abre el chat con el borrador escrito. */
+export const chatDraftPath = (text: string) =>
+  `/chat?texto=${encodeURIComponent(text)}`;
 
 type Known = Pick<Charge, "patient" | "amountMinor" | "appointmentAt">;
 
 /** `amount` y `when` ya vienen formateados (así este módulo no depende de la hora). */
 export function describeAlert(
-  alert: Pick<PatientAlert, "kind" | "chargeId" | "planId">,
+  alert: Pick<
+    PatientAlert,
+    "kind" | "chargeId" | "planId" | "alias" | "appointmentAt"
+  >,
   charge: Known | undefined,
   fmt: { money: (minor: number) => string; when: (iso: string) => string },
 ): AlertView {
@@ -144,5 +165,20 @@ export function describeAlert(
         canWrite: true,
         ...toCharge,
       };
+    case "appointment_unconfirmed": {
+      // Mismo texto que la app móvil (lib/alerts.ts); D30 en el backend.
+      const name =
+        alert.alias?.trim() || charge?.patient.alias || "Tu paciente";
+      const at = alert.appointmentAt ?? charge?.appointmentAt;
+      const hour = at && !Number.isNaN(Date.parse(at)) ? formatTime(at) : null;
+      return {
+        title: "Cita sin confirmar",
+        detail: `${name} no ha confirmado ${hour ? `su cita de las ${hour}` : "su cita"}.`,
+        tone: "warn",
+        canWrite: false,
+        quick: [...UNCONFIRMED_QUICK],
+        ...toCharge,
+      };
+    }
   }
 }

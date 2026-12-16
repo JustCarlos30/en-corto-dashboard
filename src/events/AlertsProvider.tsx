@@ -40,6 +40,10 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
           chargeId: data.chargeId,
           kind: data.kind,
           ...(data.planId ? { planId: data.planId } : {}),
+          ...("alias" in data && data.alias ? { alias: data.alias } : {}),
+          ...("appointmentAt" in data && data.appointmentAt
+            ? { appointmentAt: data.appointmentAt }
+            : {}),
           read: false,
         };
         setAlerts((list) =>

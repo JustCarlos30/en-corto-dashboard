@@ -4,7 +4,7 @@
 
 import { MOCK_GOOGLE_OPERATOR } from "../../auth/mockGoogle";
 import { checkClabe } from "../../lib/clabe";
-import { formatDateTime } from "../../lib/format";
+import { formatDateTime, formatTime } from "../../lib/format";
 import { normPhone } from "../../lib/patients";
 import { INTRODUCTION_MAX, RULES_MAX, sampleMessage } from "../../lib/soul";
 import type {
@@ -492,6 +492,7 @@ export function createMockBackend(options: MockOptions = {}) {
     chargeId: string,
     kind: AlertKind,
     planId?: string,
+    extra: { alias?: string; appointmentAt?: string } = {},
   ): void {
     const charge = chargeById(chargeId);
     const patient = charge && patientOf(charge);
@@ -506,7 +507,38 @@ export function createMockBackend(options: MockOptions = {}) {
       chargeId,
       kind,
       ...(planId ? { planId } : {}),
+      ...extra,
     });
+  }
+
+  /**
+   * Lo que hace el worker con una invitación sin contestar (D30), si el aviso
+   * está prendido: `patient.alert` y un mensaje del equipo en el chat con
+   * `push: false` (el aviso ya mandó el suyo). Devuelve si avisó.
+   */
+  function unconfirmedAppointment(chargeId: string): boolean {
+    const charge = chargeById(chargeId);
+    const me = state.me;
+    if (charge?.status !== "offered" || me.unconfirmedAlertHours === 0)
+      return false;
+    patientAlert(charge.id, "appointment_unconfirmed", undefined, {
+      alias: charge.patient.alias,
+      appointmentAt: charge.appointmentAt,
+    });
+    const message: ChatMessage = {
+      id: nextId("msg"),
+      role: "asistente",
+      channel: "app",
+      text: `⏰ ${charge.patient.alias} no ha confirmado su cita de las ${formatTime(charge.appointmentAt)}. Le mandé un recordatorio por WhatsApp para que confirme.\n¿Le recuerdo, liberas el espacio o la dejas así? Respóndeme «recuérdale», «libera el espacio» o «déjala así».`,
+      at: iso(),
+    };
+    state.chat.unshift(message);
+    publish("chat.message", {
+      messageId: message.id,
+      role: "asistente",
+      push: false,
+    });
+    return true;
   }
 
   function patientRequestsMove(chargeId: string, at: string): Plan | null {
@@ -544,6 +576,37 @@ export function createMockBackend(options: MockOptions = {}) {
     // D28/D29: un aviso que no salió (ventana cerrada) y un CoDi que venció.
     if (luis) later(16_000, () => patientAlert(luis.id, "payment_unanswered"));
     if (fer) later(21_000, () => patientAlert(fer.id, "patient_unreachable"));
+    // D30: una invitación sin contestar a unas horas de la cita.
+    later(26_000, simulateUnconfirmed);
+  }
+
+  /**
+   * Demo (D30): nace la invitación de Luis Ramírez, sin contestar y a 2 h de la
+   * cita, y el worker avisa. Devuelve el id del cobro, o null si el aviso está
+   * apagado (la cita queda creada igual).
+   */
+  function simulateUnconfirmed(): string | null {
+    const patient = state.patients.find((p) => p.alias === "Luis Ramírez");
+    if (!patient) return null;
+    const charge: Charge = {
+      id: nextId("cob"),
+      patient: {
+        id: patient.id,
+        alias: patient.alias,
+        phoneLast4: patient.phone.slice(-4),
+      },
+      amountMinor: state.me.profile.priceMinor,
+      totalMinor: state.me.profile.priceMinor,
+      concept: "Consulta",
+      appointmentAt: new Date(now() + 2 * 60 * 60_000).toISOString(),
+      status: "offered",
+      attendance: "scheduled",
+      payMethod: "push",
+      createdAt: iso(),
+      approvedAt: iso(),
+    };
+    state.charges.push(charge);
+    return unconfirmedAppointment(charge.id) ? charge.id : null;
   }
 
   /** Por qué no se puede cancelar (D24), o null: los motivos del 409 del servidor. */
@@ -1222,6 +1285,7 @@ export function createMockBackend(options: MockOptions = {}) {
           bank: { status: "por-registrar" },
           channel: "en-corto",
           clientChannel,
+          unconfirmedAlertHours: 0,
         };
         setBank(me, "por-registrar");
         accounts.set(phone, me);
@@ -1272,6 +1336,19 @@ export function createMockBackend(options: MockOptions = {}) {
         let bankChanged = false;
         if (Object.keys(input).length === 0)
           return fail(422, "unprocessable", "No hay cambios.");
+        if ("unconfirmedAlertHours" in input) {
+          const h = input.unconfirmedAlertHours;
+          if (h !== 0 && h !== 1 && h !== 2 && h !== 3)
+            return fail(
+              422,
+              "unprocessable",
+              "El aviso de citas sin confirmar es 0 (apagado), 1, 2 o 3 horas antes.",
+            );
+          me.unconfirmedAlertHours = h;
+          delete input.unconfirmedAlertHours;
+          // Solo el aviso: no reescribe el perfil.
+          if (Object.keys(input).length === 0) return json(200, me);
+        }
         if (typeof input.clabe === "string") {
           if (!checkClabe(input.clabe).ok)
             return fail(422, "unprocessable", "Esa CLABE no es válida.");
@@ -2084,6 +2161,8 @@ export function createMockBackend(options: MockOptions = {}) {
     },
     /** El paciente hace algo en WhatsApp: llega `patient.alert`. */
     patientAlert,
+    /** Demo (D30): una invitación sin contestar y su aviso; null si está apagado. */
+    simulateUnconfirmed,
     /** El paciente pide mover su cita: nace un plan propio y su aviso. */
     patientRequestsMove,
     /** Todas las rutas /v1 contestan 503 `unavailable` (o dejan de hacerlo). */
