@@ -1148,6 +1148,87 @@ a.list-row:hover {
 .bubble-from {
   margin-bottom: 0.2rem;
 }
+.bubble-text {
+  white-space: pre-line;
+}
+/* Un hecho dentro de la plática: quién lo firma, qué pasó y a dónde ir. */
+.chat-event {
+  align-self: stretch;
+  max-width: min(40rem, 100%);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.7rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+.chat-event.banco {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+}
+.chat-event-body {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.chat-event-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.chat-event-head strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.chat-event-head .meta {
+  margin-left: auto;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.chat-event-title {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.chat-event-detail {
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+.chat-event-link {
+  justify-self: start;
+  margin-top: 0.15rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.step-detail {
+  font-size: 0.8125rem;
+}
+.step-detail summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--ink-3);
+  list-style: none;
+}
+.step-detail summary::-webkit-details-marker {
+  display: none;
+}
+.step-detail summary::after {
+  content: " ›";
+}
+.step-detail[open] summary::after {
+  content: " ⌄";
+}
+.step-detail summary:hover {
+  color: var(--ink);
+}
+.step-detail .proc-note {
+  display: block;
+  margin-top: 0.2rem;
+}
 .bubble-link {
   display: inline-block;
   margin-top: 0.35rem;
@@ -1302,6 +1383,175 @@ a.list-row:hover {
 }
 .accent-text {
   color: var(--accent-text);
+}
+.today-week {
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 0.6rem;
+}
+.today-week h3 {
+  font: 600 0.8125rem / 1.2 var(--text);
+  color: var(--ink-2);
+}
+.week {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.week-day {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 0.1rem;
+  padding: 0.4rem 0 0.35rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.week-day:hover {
+  background: var(--surface-2);
+}
+.week-day[aria-pressed="true"] {
+  border-color: var(--line-2);
+  background: var(--surface-2);
+}
+.week-name {
+  font-size: 0.6875rem;
+  color: var(--ink-3);
+}
+.week-num {
+  font: 600 1rem / 1.2 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.week-dots {
+  min-height: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+}
+.week-dots i {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 50%;
+  border: 1px solid var(--ink-3);
+}
+.week-dots i.paid {
+  border-color: var(--accent-text);
+  background: var(--accent-text);
+}
+section > .week {
+  margin-bottom: 0.9rem;
+}
+.registro {
+  margin-top: 1.25rem;
+}
+.timeline {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: grid;
+}
+.timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  gap: 0.6rem;
+  padding-bottom: 0.9rem;
+}
+.timeline li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: calc(0.5rem - 0.5px);
+  top: 1rem;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-2);
+}
+.timeline-mark {
+  width: 0.625rem;
+  height: 0.625rem;
+  margin: 0.35rem auto 0;
+  border-radius: 50%;
+  background: var(--accent-text);
+}
+.timeline li.next .timeline-mark {
+  background: none;
+  border: 1.5px solid var(--ink-3);
+}
+.timeline li.off .timeline-mark {
+  background: var(--ink-3);
+}
+.timeline li.next {
+  color: var(--ink-2);
+}
+.timeline-body {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.timeline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+.step-detail a {
+  display: block;
+  width: fit-content;
+  margin-top: 0.25rem;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.today-more {
+  justify-self: start;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.week-dots b {
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.today-day {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+.today-day a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.4rem;
+  border-radius: var(--r-control);
+  text-decoration: none;
+  font-size: 0.875rem;
+}
+.today-day a:hover {
+  background: var(--surface-2);
+}
+.today-day .time {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.today-day .who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
 }
 .today-links {
   list-style: none;

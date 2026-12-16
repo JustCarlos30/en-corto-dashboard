@@ -37,6 +37,7 @@ import {
 } from "../lib/format";
 import { canMove } from "../lib/planSteps";
 import { chargeClosed, pollUntil } from "../lib/settle";
+import { chargeTimeline } from "../lib/timeline";
 
 interface Filters {
   from: string;
@@ -350,6 +351,29 @@ export function CobroDetalle() {
               </>
             )}
           </dl>
+          <section className="registro" aria-labelledby="t-registro">
+            <h2 id="t-registro" className="section-title">
+              Registro
+            </h2>
+            <ol className="timeline">
+              {chargeTimeline(c).map((item) => (
+                <li key={item.key} className={item.state}>
+                  <span className="timeline-mark" aria-hidden="true" />
+                  <span className="timeline-body">
+                    <span>{item.label}</span>
+                    <span className="timeline-meta">
+                      {item.at
+                        ? formatDateTime(item.at)
+                        : item.state === "next"
+                          ? "Pendiente"
+                          : ""}
+                      {item.agent && <AgentTag agent={item.agent} />}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
           {c.status !== "verified" && c.status !== "cancelled" && (
             <p className="hint">
               Este cobro todavía no está pagado. Solo cuenta cuando el banco lo

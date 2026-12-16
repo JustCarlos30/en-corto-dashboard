@@ -49,7 +49,10 @@ describe("dashboard con el simulador", () => {
         { name: /^Más/ },
       ),
     );
-    await user.click(await screen.findByRole("link", { name: /^Agenda/ }));
+    // «Agenda» también está en el riel: aquí se entra por la de «Más».
+    await user.click(
+      await screen.findByRole("link", { name: /^Agenda.*día por día/ }),
+    );
     expect(await screen.findByText("Hoy", { selector: "h1" })).toBeTruthy();
     const tally = await screen.findByText(/^Van/, { selector: ".tally *" });
     expect(tally.textContent).toBe("Van 11 de 12");

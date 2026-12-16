@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { ApiError, errorMessage, unwrap } from "../api/client";
 import type { Plan, PlanStep } from "../api/types";
 import { useVocab } from "../app/business";
@@ -90,14 +90,28 @@ function StepRow({
         ) : undefined
       }
     >
-      {result && (
-        <span
-          className={warn ? "step-result warn" : "proc-note"}
-          role={warn ? "note" : undefined}
-        >
-          {result}
-        </span>
-      )}
+      {result &&
+        (warn || step.state === "failed" || !note ? (
+          // Un aviso, por qué no se hizo o lo único que hay que decir: a la vista.
+          <span
+            className={warn ? "step-result warn" : "proc-note"}
+            role={warn ? "note" : undefined}
+          >
+            {result}
+          </span>
+        ) : (
+          // El paso ya dice en qué va hoy; lo que se escribió al ejecutarlo
+          // («te aviso cuando caiga») queda a un toque.
+          <details className="step-detail">
+            <summary>Ver detalle</summary>
+            <span className="proc-note">{result}</span>
+            {step.chargeState?.chargeId && (
+              <Link to={`/cobros/${step.chargeState.chargeId}`}>
+                Ver el registro de esta cita
+              </Link>
+            )}
+          </details>
+        ))}
     </ProcessRow>
   );
 }

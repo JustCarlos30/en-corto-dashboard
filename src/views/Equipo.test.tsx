@@ -50,11 +50,18 @@ describe("Chat firmado por el equipo", () => {
       (n) => n.textContent,
     );
     expect(names).toContain("En Corto");
-    expect(names).toContain("El Banco");
-    const bubble = within(log)
+    // El pago que cayó no es una burbuja más: es un bloque firmado por El Banco.
+    const event = within(log)
       .getByText(/¡Ya cayó! Ana López pagó/)
-      .closest(".bubble");
-    expect(bubble?.querySelector(".bubble-from")?.textContent).toBe("El Banco");
+      .closest(".chat-event");
+    expect(event?.querySelector(".chat-event-head strong")?.textContent).toBe(
+      "El Banco",
+    );
+    expect(
+      within(event as HTMLElement).getByRole("link", {
+        name: "Ver lo que ha caído",
+      }),
+    ).toBeTruthy();
     // Los mensajes de la operadora no llevan rol.
     expect(
       within(log)

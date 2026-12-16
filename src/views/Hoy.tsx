@@ -12,6 +12,7 @@ import {
   PageHeader,
   StatusBadge,
 } from "../components/ui";
+import { useWeek, WeekStrip } from "../components/WeekStrip";
 import { useLive } from "../events/EventsProvider";
 import { daySummary } from "../lib/day";
 import {
@@ -22,6 +23,7 @@ import {
   shiftDay,
   todayMx,
 } from "../lib/format";
+import { dayCount } from "../lib/week";
 
 export { daySummary };
 
@@ -109,6 +111,7 @@ export function Hoy() {
     useCallback(() => plans.reload(), [plans.reload]),
   );
 
+  const week = useWeek(today);
   const summary = agenda.data ? daySummary(agenda.data.items) : null;
   const pendingPlans = plans.data?.items ?? [];
   const fromPatients = pendingPlans.filter(
@@ -126,6 +129,12 @@ export function Hoy() {
       <h2 id="t-hoy" className="sr-only">
         {isToday ? "Agenda de hoy" : `Agenda del ${formatDate(day)}`}
       </h2>
+      <WeekStrip
+        start={today}
+        days={week.data?.map((d) => dayCount(d.day, d.items))}
+        selected={day}
+        onPick={goTo}
+      />
       <div className="day-nav" role="group" aria-label="Cambiar de día">
         <button
           className="btn"

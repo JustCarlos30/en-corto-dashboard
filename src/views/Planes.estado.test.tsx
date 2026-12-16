@@ -87,4 +87,34 @@ describe("Por aprobar · Historial: el estado real del cobro", () => {
       expect(screen.queryByText("Mandado, esperando al banco")).toBeNull();
     });
   }
+
+  it("un solo estado a la vista: el texto de cuando se mandó queda plegado, con su registro", async () => {
+    const { user } = await mountApp({
+      path: "/planes",
+      intercept: (req) => {
+        const url = new URL(req.url);
+        if (
+          req.method !== "GET" ||
+          url.pathname !== "/v1/plans" ||
+          url.searchParams.get("status")
+        )
+          return undefined;
+        return Response.json({ items: [approved(true)], nextCursor: null });
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Historial" }));
+    expect(
+      await screen.findByText("Pagado, confirmado por el banco"),
+    ).toBeTruthy();
+    const detail = screen
+      .getByText("Le mandé a Juan su cita para apartarla.")
+      .closest("details");
+    expect(detail?.open).toBe(false);
+    expect(
+      detail
+        ?.querySelector("a")
+        ?.getAttribute("href")
+        ?.endsWith("/cobros/chg_1"),
+    ).toBe(true);
+  });
 });
