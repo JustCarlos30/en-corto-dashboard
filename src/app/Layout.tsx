@@ -9,6 +9,7 @@ import { unwrap } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { BrandMark, Icon } from "../components/Icon";
 import { TeamBar } from "../components/TeamBar";
+import { ChargeBlockedNotice } from "../components/ui";
 import { useAlerts } from "../events/AlertsProvider";
 import { useEvents, useLive } from "../events/EventsProvider";
 import { RAIL, titleFor } from "../lib/navigation";
@@ -153,6 +154,8 @@ export function Layout() {
                   id="contenido"
                   tabIndex={-1}
                 >
+                  {state.status === "operator" &&
+                    state.me.canCharge === false && <ChargeBlockedNotice />}
                   <Outlet />
                 </main>
               </div>

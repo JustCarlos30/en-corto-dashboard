@@ -235,7 +235,10 @@ export function Hoy() {
                   </span>
                 </span>
                 <span className="amount">{formatMoney(c.amountMinor)}</span>
-                <StatusBadge status={c.status} />
+                <StatusBadge
+                  status={c.status}
+                  attendanceOnly={c.attendanceOnly}
+                />
               </Link>
               {isUnpaid(c.status) && (
                 <Link

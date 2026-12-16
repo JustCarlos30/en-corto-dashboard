@@ -174,7 +174,10 @@ export function Cobros() {
                     <span className="muted">{c.concept}</span>
                   </span>
                   <span className="amount">{formatMoney(c.amountMinor)}</span>
-                  <StatusBadge status={c.status} />
+                  <StatusBadge
+                    status={c.status}
+                    attendanceOnly={c.attendanceOnly}
+                  />
                 </Link>
               </li>
             ))}
@@ -288,7 +291,7 @@ export function CobroDetalle() {
       ) : c ? (
         <>
           <PageHeader title={c.patient.alias}>
-            <StatusBadge status={c.status} />
+            <StatusBadge status={c.status} attendanceOnly={c.attendanceOnly} />
           </PageHeader>
           <dl className="summary card">
             <dt>{cap(v.client)}</dt>

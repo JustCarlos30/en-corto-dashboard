@@ -352,6 +352,7 @@ export function seed(now: Date = new Date()): SeedState {
     clientChannel: "window",
     // D30: la demo ya dijo que sí al aviso de citas sin confirmar (2 h antes).
     unconfirmedAlertHours: 2,
+    canCharge: true,
   };
 
   return {

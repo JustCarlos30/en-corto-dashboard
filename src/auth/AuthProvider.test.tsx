@@ -24,6 +24,7 @@ const ME: Me = {
   channel: "en-corto",
   clientChannel: "template",
   unconfirmedAlertHours: 0,
+  canCharge: true,
 };
 
 describe("cerrar la sesión del panel (cookie)", () => {
