@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { errorMessage, isUnavailable } from "../api/client";
 import type { PaymentStatus } from "../api/types";
 
@@ -88,9 +89,36 @@ export const STATUS_OPTIONS = Object.entries(STATUS).map(
   }),
 );
 
-export function StatusBadge({ status }: { status: PaymentStatus }) {
-  const { label, tone } = STATUS[status];
+export function StatusBadge({
+  status,
+  attendanceOnly,
+}: {
+  status: PaymentStatus;
+  /** Aprobado sin CLABE activa: al paciente solo se le pidió confirmar. */
+  attendanceOnly?: boolean;
+}) {
+  const { label, tone } =
+    attendanceOnly && status === "offered"
+      ? { label: "Solo asistencia", tone: "muted" }
+      : STATUS[status];
   return <span className={`badge ${tone}`}>{label}</span>;
+}
+
+/**
+ * GET /me → `canCharge: false`: la CLABE aún no está activa y el servidor
+ * exige CLABE propia. La única versión de esta frase (barra y Ajustes).
+ */
+export const CHARGE_BLOCKED_TEXT =
+  "Tu CLABE aún no está activa en pey. Mientras tanto, a tus pacientes solo les pido confirmar su cita; no se cobra nada.";
+
+/** Aviso fijo arriba de cada vista mientras no se pueda cobrar. */
+export function ChargeBlockedNotice() {
+  return (
+    <p className="notice" role="status">
+      <strong>Por ahora solo confirmo asistencia.</strong> {CHARGE_BLOCKED_TEXT}{" "}
+      <Link to="/ajustes">Ver mi CLABE</Link>
+    </p>
+  );
 }
 
 /** Falta el pago: se le puede mandar un recordatorio. */

@@ -1286,6 +1286,7 @@ export function createMockBackend(options: MockOptions = {}) {
           channel: "en-corto",
           clientChannel,
           unconfirmedAlertHours: 0,
+          canCharge: true,
         };
         setBank(me, "por-registrar");
         accounts.set(phone, me);
