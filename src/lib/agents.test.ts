@@ -82,6 +82,35 @@ describe("equipo de agentes", () => {
     expect(agentForChatMessage({ role: "operadora", text: "Sí" })).toBeNull();
   });
 
+  it("si el servidor dice quién firma el mensaje, firma ese rol (D38)", () => {
+    expect(
+      agentForChatMessage({
+        role: "asistente",
+        text: "📅 La Agenda: el pago de Ana confirmó su cita.",
+        agent: "agenda",
+      })?.name,
+    ).toBe("La Agenda");
+    expect(
+      agentForChatMessage({
+        role: "asistente",
+        text: "⏰ Ana no ha confirmado su cita de hoy a las 17:00.",
+        agent: "recordatorio",
+      })?.name,
+    ).toBe("El Recordatorio");
+    // Un rol que este cliente no conoce: la regla de siempre.
+    expect(
+      agentForChatMessage({
+        role: "asistente",
+        text: "Hola.",
+        agent: "otro",
+      })?.name,
+    ).toBe("En Corto");
+    // Nunca firma un mensaje de ella.
+    expect(
+      agentForChatMessage({ role: "operadora", text: "Sí", agent: "agenda" }),
+    ).toBeNull();
+  });
+
   it("un tipo de paso desconocido cae en En Corto", () => {
     expect(agentForStep({ kind: "algo-nuevo" as PlanStep["kind"] }).id).toBe(
       "encorto",
