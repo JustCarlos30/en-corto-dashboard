@@ -80,6 +80,19 @@ const PROOF: Array<{ agent: AgentId; title: string; text: string }> = [
   },
 ];
 
+/** Cuenta de demo para los jueces del hackatón (vinculada a la cuenta de la operadora). */
+const JUDGE_EMAIL = "jueceshackathon@aiengineer.com";
+const JUDGE_PASSWORD = "peyHackAthon";
+
+function JudgeHint() {
+  return (
+    <p className="login-small login-jueces">
+      *Si eres juez, entra con correo para usar una cuenta vinculada:{" "}
+      {JUDGE_EMAIL} · contraseña {JUDGE_PASSWORD}
+    </p>
+  );
+}
+
 /** Entrar con correo: enlace discreto que abre un formulario pequeño. */
 function PasswordLogin() {
   const { signInWithPassword } = useAuth();
@@ -98,14 +111,21 @@ function PasswordLogin() {
 
   if (!open)
     return (
-      <button
-        className="btn ghost login-correo-link"
-        type="button"
-        aria-expanded="false"
-        onClick={() => setOpen(true)}
-      >
-        Entrar con correo
-      </button>
+      <>
+        <button
+          className="btn ghost login-correo-link"
+          type="button"
+          aria-expanded="false"
+          onClick={() => {
+            setEmail(JUDGE_EMAIL);
+            setPassword(JUDGE_PASSWORD);
+            setOpen(true);
+          }}
+        >
+          Entrar con correo
+        </button>
+        <JudgeHint />
+      </>
     );
 
   async function onSubmit(event: React.FormEvent) {
@@ -130,6 +150,7 @@ function PasswordLogin() {
 
   return (
     <form className="login-correo" onSubmit={(e) => void onSubmit(e)}>
+      <JudgeHint />
       <div className="field">
         <label htmlFor={`${id}-email`}>Correo</label>
         <input
