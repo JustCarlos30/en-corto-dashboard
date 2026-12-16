@@ -10,10 +10,16 @@ import type { Me } from "../api/types";
 import { RuntimeContext } from "../app/context";
 import type { Runtime } from "../app/runtime";
 import { AuthProvider, useAuth } from "./AuthProvider";
+import {
+  PANEL_HOST,
+  SAW_LANDING_KEY,
+  sendVisitorToLanding,
+} from "./landingGate";
 
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  localStorage.clear();
 });
 
 const ORIGIN = "https://api.test";
@@ -186,5 +192,42 @@ describe("AuthProvider.logout", () => {
     );
     expect(requests).toContain("POST /v1/auth/logout");
     expect(endCookieSession).not.toHaveBeenCalled();
+  });
+
+  it("después de cerrar sesión, abrir /app/ lleva al login, no a la landing", async () => {
+    setup({ mode: "bearer" });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("status").textContent).toBe("operator"),
+    );
+    localStorage.clear();
+    await userEvent.click(screen.getByRole("button", { name: "Salir" }));
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("status").textContent).toBe("anon"),
+    );
+    expect(localStorage.getItem(SAW_LANDING_KEY)).toBe("1");
+    const replace = vi.fn();
+    const sent = sendVisitorToLanding({
+      location: {
+        hostname: PANEL_HOST,
+        pathname: "/app/",
+        search: "",
+        hash: "",
+      },
+      history: { replaceState: vi.fn() },
+      referrer: "",
+      storage: localStorage,
+      hasSession: new TokenStore().hasSession(),
+      replace,
+    });
+    expect(sent).toBe(false);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("al entrar se guarda la marca: otra pestaña sin sesión va al login", async () => {
+    setup({ mode: "bearer" });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("status").textContent).toBe("operator"),
+    );
+    expect(localStorage.getItem(SAW_LANDING_KEY)).toBe("1");
   });
 });
