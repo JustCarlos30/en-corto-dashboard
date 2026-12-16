@@ -987,6 +987,14 @@ export interface components {
              * @enum {integer}
              */
             unconfirmedAlertHours: 0 | 1 | 2 | 3;
+            /**
+             * @description false cuando el servidor exige CLABE propia (BANK_ROUTING=required)
+             *     y la de esta profesional aún no está `activa` en pey. Mientras
+             *     tanto, al aprobar una cita el cliente solo recibe «¿nos confirmas
+             *     que vienes?» y no se cobra nada; la app y la web deben avisarlo.
+             *     Siempre presente (aditivo).
+             */
+            canCharge: boolean;
         };
         /** @enum {string} */
         PaymentStatus: "draft" | "offered" | "sending" | "pending" | "verified" | "expired" | "rejected" | "unknown" | "cancelled";
@@ -1012,6 +1020,11 @@ export interface components {
             attendance: "scheduled" | "attended" | "missed" | "cancelled";
             /** @enum {string} */
             payMethod?: "push" | "qr";
+            /**
+             * @description Se aprobó sin CLABE activa; al cliente solo se le pidió confirmar asistencia, sin pago.
+             * @enum {boolean}
+             */
+            attendanceOnly?: true;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
