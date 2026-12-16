@@ -421,6 +421,11 @@ export function Planes() {
     [plans.reload, emit],
   );
 
+  // Un cobro que cambia (pagó, confirmó, se canceló) cambia su paso.
+  useLive(
+    ["charge.updated", "payment.verified"],
+    useCallback(() => plans.reload(), [plans.reload]),
+  );
   useLive(
     ["plan.created", "plan.updated"],
     useCallback(

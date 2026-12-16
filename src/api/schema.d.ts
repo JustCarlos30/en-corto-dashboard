@@ -1071,6 +1071,20 @@ export interface components {
             /** @enum {string} */
             state: "pending" | "done" | "failed" | "skipped";
             result?: string;
+            /**
+             * @description D37. Solo en pasos `charge`/`chargeNew` con `state: done`: en qué va
+             *     HOY su cobro, leído del cobro en cada respuesta (el plan no cambia).
+             *     `result` es el texto de cuando se ejecutó; para la etiqueta del paso
+             *     usa `label`. `waiting` sigue en curso; `paid`, `confirmed` y
+             *     `attended` ya quedaron; `cancelled`, `expired` y `missed` no.
+             */
+            chargeState?: {
+                chargeId: string;
+                /** @enum {string} */
+                status: "waiting" | "paid" | "confirmed" | "attended" | "missed" | "cancelled" | "expired";
+                /** @description «Pagado, confirmado por el banco», «Confirmó su asistencia», «Mandado, esperando al banco»… */
+                label: string;
+            };
         };
         Plan: {
             id: string;

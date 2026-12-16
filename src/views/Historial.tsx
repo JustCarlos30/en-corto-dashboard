@@ -71,7 +71,13 @@ export function Historial() {
     [api],
   );
   useLive(
-    ["plan.created", "plan.updated", "payment.verified", "local.plans"],
+    [
+      "plan.created",
+      "plan.updated",
+      "charge.updated",
+      "payment.verified",
+      "local.plans",
+    ],
     useCallback(() => data.reload(), [data.reload]),
   );
 

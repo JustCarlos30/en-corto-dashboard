@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type ChargeState,
   groupNote,
   groupSteps,
   groupTone,
@@ -68,5 +69,67 @@ describe("el proceso del equipo", () => {
     expect(groupNote(["Mandado, esperando al banco", "No se hizo", ""])).toBe(
       "1 mandado, esperando al banco · 1 no se hizo",
     );
+  });
+});
+
+describe("el paso de un cobro dice en qué va hoy (chargeState, D37)", () => {
+  const LABELS: Record<ChargeState["status"], string> = {
+    waiting: "Mandado, esperando al banco",
+    paid: "Pagado, confirmado por el banco",
+    confirmed: "Confirmó su asistencia",
+    attended: "Asistió",
+    missed: "No llegó",
+    cancelled: "Cancelado",
+    expired: "Venció",
+  };
+  const TONES: Record<ChargeState["status"], string> = {
+    waiting: "live",
+    paid: "ok",
+    confirmed: "ok",
+    attended: "ok",
+    missed: "off",
+    cancelled: "off",
+    expired: "off",
+  };
+  const withState = (status: ChargeState["status"]) => ({
+    ...step(1, "charge", "done", "📨 Le mandé a Juan su cita"),
+    chargeState: { chargeId: "c1", status, label: LABELS[status] },
+  });
+
+  for (const status of Object.keys(LABELS) as ChargeState["status"][]) {
+    it(`${status}: usa la etiqueta del servidor y su tono`, () => {
+      expect(stepNote(withState(status), "done")).toBe(LABELS[status]);
+      expect(stepTone(withState(status), "done")).toBe(TONES[status]);
+    });
+  }
+
+  it("un cobro nuevo se lee igual que cualquier cobro", () => {
+    const paid = {
+      ...step(1, "chargeNew", "done"),
+      chargeState: { chargeId: "c2", status: "paid" as const, label: "Pagado" },
+    };
+    expect(stepTone(paid, "done")).toBe("ok");
+    expect(stepNote(paid, "done")).toBe("Pagado");
+  });
+
+  it("sin chargeState (backend de antes) sigue «Mandado, esperando al banco»", () => {
+    expect(stepTone(step(1, "charge", "done"), "done")).toBe("live");
+    expect(stepNote(step(1, "chargeNew", "done"), "done")).toBe(
+      "Mandado, esperando al banco",
+    );
+  });
+
+  it("el grupo deja de estar en curso cuando todos quedaron", () => {
+    const tones = [withState("paid"), withState("confirmed")].map((st) =>
+      stepTone(st, "done"),
+    );
+    expect(groupTone(tones)).toBe("ok");
+    expect(
+      groupNote(
+        [withState("paid"), withState("waiting")].map((st) =>
+          stepNote(st, "done"),
+        ),
+      ),
+    ).toBe("1 pagado, confirmado por el banco · 1 mandado, esperando al banco");
   });
 });
