@@ -978,6 +978,15 @@ export interface components {
              * @enum {string}
              */
             clientChannel: "template" | "window";
+            /**
+             * @description Aviso de citas sin confirmar (D30): 1, 2 o 3 horas antes de la
+             *     cita; 0 = apagado (también si aún no decide o no tiene cuenta
+             *     propia). Siempre presente (aditivo). La app y la web pueden
+             *     mostrarlo como un interruptor con las horas y cambiarlo con
+             *     `PATCH /me`.
+             * @enum {integer}
+             */
+            unconfirmedAlertHours: 0 | 1 | 2 | 3;
         };
         /** @enum {string} */
         PaymentStatus: "draft" | "offered" | "sending" | "pending" | "verified" | "expired" | "rejected" | "unknown" | "cancelled";
@@ -1199,10 +1208,15 @@ export interface components {
          *     cobro CoDi venció sin pagarse y el cliente eligió «Pagar después», no
          *     contestó al aviso de vencimiento ni a su único recordatorio, o ya pidió
          *     el máximo de códigos nuevos; ella decide si recordarle, cancelarlo o
-         *     dejarlo (D29). Los clientes deben ignorar valores que no conozcan.
+         *     dejarlo (D29). `appointment_unconfirmed`: la cita sigue sin confirmar
+         *     (invitación sin contestar) a las horas que ella eligió
+         *     (`unconfirmedAlertHours`); el equipo ya le escribió en el chat y ella
+         *     decide si recordarle, liberar el espacio o dejarla así (D30). Lleva
+         *     `alias` y `appointmentAt`. Los clientes deben ignorar valores que no
+         *     conozcan.
          * @enum {string}
          */
-        PatientAlertKind: "payment_sent" | "payment_failed" | "payment_unknown" | "patient_message" | "move_requested" | "move_released" | "attendance_confirmed" | "patient_unreachable" | "payment_unanswered";
+        PatientAlertKind: "payment_sent" | "payment_failed" | "payment_unknown" | "patient_message" | "move_requested" | "move_released" | "attendance_confirmed" | "patient_unreachable" | "payment_unanswered" | "appointment_unconfirmed";
         /**
          * @description `data` de cada push de Expo (el texto no lleva teléfonos ni CLABE).
          *     Cada tipo respeta su preferencia: `payment.verified` →
@@ -1252,6 +1266,15 @@ export interface components {
                 messageId: string;
                 /** @enum {string} */
                 role: "operadora" | "asistente";
+                /**
+                 * @description Solo `false` (D30): mensaje del equipo que acompaña a un
+                 *     `patient.alert` `appointment_unconfirmed`; ese aviso ya
+                 *     manda su push, este no. Los mensajes del equipo (oferta y
+                 *     aviso de citas sin confirmar) llegan con `role: asistente`
+                 *     sin que ella haya escrito.
+                 * @enum {boolean}
+                 */
+                push?: false;
             } | {
                 /** @enum {string} */
                 status: "por-registrar" | "registrando" | "pendiente" | "activa" | "rechazada" | "pendiente-manual";
@@ -1260,6 +1283,10 @@ export interface components {
                 kind: components["schemas"]["PatientAlertKind"];
                 /** @description Plan «Mover cita» por aprobar, si lo hay. */
                 planId?: string;
+                /** @description Solo `appointment_unconfirmed` (D30): alias del cliente. */
+                alias?: string;
+                /** @description Solo `appointment_unconfirmed` (D30): hora de la cita (ISO con zona). */
+                appointmentAt?: string;
             };
         };
     };
@@ -1786,6 +1813,16 @@ export interface operations {
                     depositPercent?: number;
                     clabe?: string;
                     holder?: string;
+                    /**
+                     * @description Aviso de citas sin confirmar (D30): horas antes de la cita
+                     *     en que el equipo le avisa si sigue sin confirmar; 0 =
+                     *     apagado. No es parte del perfil del alta: se puede mandar
+                     *     solo (no reescribe el perfil) y basta con una cuenta propia
+                     *     activa. Otro valor: 422 «El aviso de citas sin confirmar es
+                     *     0 (apagado), 1, 2 o 3 horas antes.».
+                     * @enum {integer}
+                     */
+                    unconfirmedAlertHours?: 0 | 1 | 2 | 3;
                 };
             };
         };

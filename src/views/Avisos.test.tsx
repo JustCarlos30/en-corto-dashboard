@@ -133,3 +133,60 @@ describe("Avisos de pacientes", () => {
     ).toBeTruthy();
   });
 });
+
+describe("Avisos: cita sin confirmar (D30)", () => {
+  it("dice qué pasa, abre el cobro y deja un borrador en el chat sin mandar nada", async () => {
+    const { user, backend, runtime, seen } = await mountApp({
+      path: "/avisos",
+    });
+    const luis = await chargeOf(runtime, "Luis Peña");
+    await screen.findByRole("heading", { name: "Avisos" });
+    await act(async () =>
+      backend.patientAlert(luis.id, "appointment_unconfirmed", undefined, {
+        alias: "Ana Pérez",
+        appointmentAt: "2026-12-14T23:00:00.000Z",
+      }),
+    );
+    const list = await screen.findByRole("list", {
+      name: "Avisos de esta sesión",
+    });
+    expect(await within(list).findByText("Cita sin confirmar")).toBeTruthy();
+    expect(
+      within(list).getByText(
+        "Ana Pérez no ha confirmado su cita de las 17:00.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(list)
+        .getByRole("link", { name: "Ver la cita" })
+        .getAttribute("href"),
+    ).toBe(`/cobros/${luis.id}`);
+    for (const label of ["Recuérdale", "Liberar el espacio", "Dejarla así"])
+      expect(within(list).getByRole("link", { name: label })).toBeTruthy();
+
+    await user.click(
+      within(list).getByRole("link", { name: "Liberar el espacio" }),
+    );
+    const box = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
+    expect(box.value).toBe("libera el espacio");
+    // Un borrador: no se mandó ningún mensaje.
+    expect(
+      seen.some((r) => r.method === "POST" && r.path === "/v1/chat/messages"),
+    ).toBe(false);
+  });
+
+  it("cae en el Feed como pendiente y con la hora tomada del cobro si el aviso no la trae", async () => {
+    const { user, backend, runtime } = await mountApp({ path: "/feed" });
+    const luis = await chargeOf(runtime, "Luis Peña");
+    await screen.findByRole("list", { name: "Lo que ha caído" });
+    await act(async () =>
+      backend.patientAlert(luis.id, "appointment_unconfirmed"),
+    );
+    const feed = await screen.findByRole("list", { name: "Lo que ha caído" });
+    expect(await within(feed).findByText("Cita sin confirmar")).toBeTruthy();
+    expect(
+      within(feed).getByText(/Luis Peña no ha confirmado su cita de las 13:00/),
+    ).toBeTruthy();
+    void user;
+  });
+});

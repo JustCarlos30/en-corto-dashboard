@@ -15,6 +15,7 @@ const ALERT_AGENT: Partial<Record<PatientAlert["kind"], AgentId>> = {
   move_requested: "agenda",
   patient_unreachable: "recordatorio",
   payment_unanswered: "recordatorio",
+  appointment_unconfirmed: "recordatorio",
 };
 export type FeedKind =
   | "paid"

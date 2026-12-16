@@ -593,3 +593,104 @@ describe("Ajustes: el anticipo del perfil", () => {
     expect(patches).toEqual([{ depositMinor: 0, depositPercent: 30 }]);
   });
 });
+
+describe("Ajustes: avisar de citas sin confirmar", () => {
+  const picked = () =>
+    screen
+      .getAllByRole("radio")
+      .filter((r) => (r as HTMLInputElement).name === "unconfirmed-hours")
+      .find((r) => (r as HTMLInputElement).checked);
+
+  it("muestra las cuatro opciones y la explicación, y guarda con PATCH /me solo con ese campo", async () => {
+    let body: unknown;
+    const { user, seen } = await mountApp({
+      path: "/ajustes",
+      intercept: async (req) => {
+        if (req.method === "PATCH" && new URL(req.url).pathname === "/v1/me")
+          body = await req.json();
+        return undefined;
+      },
+    });
+    const group = await screen.findByRole("group", {
+      name: "Avisarme de citas sin confirmar",
+    });
+    for (const label of [
+      "Apagado",
+      "1 hora antes",
+      "2 horas antes",
+      "3 horas antes",
+    ])
+      expect(within(group).getByRole("radio", { name: label })).toBeTruthy();
+    expect(
+      within(group).getByText(/Si tu paciente no confirma antes de ese tiempo/),
+    ).toBeTruthy();
+    expect(picked()?.parentElement?.textContent).toBe("2 horas antes");
+
+    await user.click(
+      within(group).getByRole("radio", { name: "3 horas antes" }),
+    );
+    await vi.waitFor(() => expect(body).toEqual({ unconfirmedAlertHours: 3 }));
+    expect(seen.some((r) => r.method === "PATCH" && r.path === "/v1/me")).toBe(
+      true,
+    );
+    await vi.waitFor(() =>
+      expect(picked()?.parentElement?.textContent).toBe("3 horas antes"),
+    );
+  });
+
+  it("si el servidor lo rechaza vuelve al valor anterior y muestra su mensaje tal cual", async () => {
+    const { user } = await mountApp({
+      path: "/ajustes",
+      intercept: (req) =>
+        req.method === "PATCH" && new URL(req.url).pathname === "/v1/me"
+          ? jsonError(
+              422,
+              "El aviso de citas sin confirmar es 0 (apagado), 1, 2 o 3 horas antes.",
+            )
+          : undefined,
+    });
+    const group = await screen.findByRole("group", {
+      name: "Avisarme de citas sin confirmar",
+    });
+    await user.click(within(group).getByRole("radio", { name: "Apagado" }));
+    expect(
+      await screen.findByText(
+        "El aviso de citas sin confirmar es 0 (apagado), 1, 2 o 3 horas antes.",
+      ),
+    ).toBeTruthy();
+    expect(picked()?.parentElement?.textContent).toBe("2 horas antes");
+  });
+
+  it("un servidor anterior sin el campo se ve como apagado", async () => {
+    await mountApp({
+      path: "/ajustes",
+      intercept: (req) =>
+        req.method === "GET" && new URL(req.url).pathname === "/v1/me"
+          ? new Response(
+              JSON.stringify({
+                operatorId: "op_1",
+                businessId: "biz_1",
+                phone: "5512345678",
+                profile: {
+                  name: "Ana Prueba",
+                  clinic: "Consultorio Prueba",
+                  priceMinor: 55_000,
+                  depositMinor: 0,
+                  depositPercent: 0,
+                  clabeMasked: "•••• 4019",
+                  holder: "Ana Prueba",
+                },
+                bank: { status: "activa", canRetry: false },
+                channel: "en-corto",
+                clientChannel: "window",
+              }),
+              { headers: { "content-type": "application/json" } },
+            )
+          : undefined,
+    });
+    await screen.findByRole("group", {
+      name: "Avisarme de citas sin confirmar",
+    });
+    expect(picked()?.parentElement?.textContent).toBe("Apagado");
+  });
+});

@@ -350,6 +350,8 @@ export function seed(now: Date = new Date()): SeedState {
     channel: "en-corto",
     // Sin plantilla de invitación todavía: el cliente escribe primero (D26).
     clientChannel: "window",
+    // D30: la demo ya dijo que sí al aviso de citas sin confirmar (2 h antes).
+    unconfirmedAlertHours: 2,
   };
 
   return {

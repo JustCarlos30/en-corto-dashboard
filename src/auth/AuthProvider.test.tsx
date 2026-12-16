@@ -23,6 +23,7 @@ const ME: Me = {
   phone: "5512345678",
   channel: "en-corto",
   clientChannel: "template",
+  unconfirmedAlertHours: 0,
 };
 
 describe("cerrar la sesión del panel (cookie)", () => {

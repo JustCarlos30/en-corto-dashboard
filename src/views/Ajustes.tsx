@@ -28,6 +28,12 @@ import {
   type PushPrefKey,
   withPrefDefaults,
 } from "../lib/notifications";
+import {
+  UNCONFIRMED_OPTIONS,
+  type UnconfirmedHours,
+  unconfirmedHelp,
+  unconfirmedHours,
+} from "../lib/unconfirmed";
 
 type Profile = NonNullable<Me["profile"]>;
 
@@ -70,6 +76,7 @@ export function Ajustes() {
         )}
         <CalendarCard from="/ajustes" />
         <Notifications />
+        {me.profile && <UnconfirmedCard />}
         <Sessions />
         <Memory />
         <SoulCard />
@@ -307,6 +314,62 @@ function Notifications() {
           ))}
         </fieldset>
       )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** «Avisarme de citas sin confirmar» (D30): optimista, con vuelta atrás si el servidor lo rechaza. */
+function UnconfirmedCard() {
+  const api = useApi();
+  const { setMe } = useAuth();
+  const me = useMe();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const current = unconfirmedHours(me);
+
+  async function choose(hours: UnconfirmedHours) {
+    if (busy || hours === current) return;
+    setError(null);
+    setBusy(true);
+    setMe({ ...me, unconfirmedAlertHours: hours });
+    try {
+      setMe(
+        await unwrap(
+          api.PATCH("/me", { body: { unconfirmedAlertHours: hours } }),
+        ),
+      );
+    } catch (cause) {
+      setMe(me);
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card" aria-labelledby="s-sin-confirmar">
+      <h2 id="s-sin-confirmar">Citas sin confirmar</h2>
+      <fieldset className="plain">
+        <legend>Avisarme de citas sin confirmar</legend>
+        <p className="muted small">{unconfirmedHelp()}</p>
+        {UNCONFIRMED_OPTIONS.map((o) => (
+          <label key={o.value} className="check">
+            <input
+              type="radio"
+              name="unconfirmed-hours"
+              checked={current === o.value}
+              disabled={busy}
+              onChange={() => void choose(o.value)}
+            />
+            <span>{o.label}</span>
+          </label>
+        ))}
+      </fieldset>
       {error && (
         <p className="error" role="alert">
           {error}
