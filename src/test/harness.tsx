@@ -10,7 +10,7 @@ import { createApi } from "../api/client";
 import { DEMO_PHONE, googleCodeForPhone } from "../api/mock/seed";
 import { createMockBackend, type MockBackend } from "../api/mock/server";
 import { TokenStore } from "../api/tokens";
-import type { TokenPair } from "../api/types";
+import type { Me, TokenPair } from "../api/types";
 import { RuntimeContext } from "../app/context";
 import type { Runtime } from "../app/runtime";
 import { AuthProvider } from "../auth/AuthProvider";
@@ -42,6 +42,8 @@ export interface MountOptions {
   intercept?: (
     req: Request,
   ) => Response | undefined | Promise<Response | undefined>;
+  /** Cambia lo que contesta GET /me (p. ej. otro estado de la CLABE). */
+  me?: (me: Me) => Me;
 }
 
 const active: MockBackend[] = [];
@@ -71,7 +73,16 @@ export async function mountApp(options: MountOptions = {}) {
       query: url.searchParams,
     });
     const answer = await options.intercept?.(req.clone());
-    return answer ?? backend.fetch(req);
+    if (answer) return answer;
+    const res = await backend.fetch(req);
+    if (
+      options.me &&
+      req.method === "GET" &&
+      url.pathname === "/v1/me" &&
+      res.ok
+    )
+      return Response.json(options.me((await res.json()) as Me));
+    return res;
   };
 
   const phone = options.phone ?? DEMO_PHONE;
