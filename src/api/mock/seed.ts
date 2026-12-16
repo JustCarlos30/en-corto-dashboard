@@ -305,6 +305,15 @@ export function seed(now: Date = new Date()): SeedState {
       at: at(today, "09:20"),
     },
     {
+      id: "msg_4b",
+      role: "asistente",
+      channel: "app",
+      // D38: el aviso de la cita agendada lo firma La Agenda.
+      agent: "agenda",
+      text: "📅 La Agenda: el pago de Ana López confirmó su cita de hoy. Ya está en tu calendario.",
+      at: at(today, "09:21"),
+    },
+    {
       id: "msg_5",
       role: "operadora",
       channel: "app",

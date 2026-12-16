@@ -1,6 +1,6 @@
 // Mapa del dashboard. La casa es el chat con tu equipo; el riel lleva los
 // mismos lugares que la app móvil (Chat · Feed · Finanzas · Más) más los que en
-// una pantalla grande caben a la vista (Conectores, Apariencia). Lo
+// una pantalla grande caben a la vista (Agenda, Conectores, Apariencia). Lo
 // demás vive en «Más» y se puede pedir en el chat. Datos puros: las pruebas
 // revisan que cada destino exista como ruta.
 import type { IconName } from "../components/Icon";
@@ -17,6 +17,7 @@ export interface NavItem {
 
 export const RAIL: readonly NavItem[] = [
   { to: "/", label: "Chat", icon: "chat", phone: true, end: true },
+  { to: "/agenda", label: "Agenda", icon: "agenda" },
   { to: "/feed", label: "Feed", icon: "feed", phone: true },
   { to: "/finanzas", label: "Finanzas", icon: "finanzas", phone: true },
   { to: "/conectores", label: "Conectores", icon: "conectores" },

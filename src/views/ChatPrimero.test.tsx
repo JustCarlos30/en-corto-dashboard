@@ -132,7 +132,10 @@ describe("Conectores, Contenido y Apariencia", () => {
 
   it("«Más» lleva a todo lo demás, sin rutas muertas", async () => {
     const { user } = await mountApp({ path: "/mas" });
-    await user.click(await screen.findByRole("link", { name: /^Agenda/ }));
+    // «Agenda» también está en el riel: aquí se entra por la de «Más».
+    await user.click(
+      await screen.findByRole("link", { name: /^Agenda.*día por día/ }),
+    );
     expect(
       await screen.findByRole("heading", { level: 1, name: "Hoy" }),
     ).toBeTruthy();

@@ -14,13 +14,13 @@ import {
 } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
-import type { ChatMessage, Plan } from "../api/types";
+import type { Charge, ChatMessage, Plan } from "../api/types";
 import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useTeam } from "../app/team";
 import { useResource } from "../app/useResource";
 import { useMe } from "../auth/AuthProvider";
-import { AgentTag } from "../components/AgentAvatar";
+import { AgentAvatar, AgentTag } from "../components/AgentAvatar";
 import { FirstStepsCard } from "../components/FirstSteps";
 import { Icon } from "../components/Icon";
 import { Working } from "../components/Process";
@@ -30,10 +30,12 @@ import {
   Skeleton,
   SkeletonRegion,
 } from "../components/Skeleton";
-import { ErrorState, TestModeNotice } from "../components/ui";
+import { ErrorState, StatusBadge, TestModeNotice } from "../components/ui";
+import { useWeek, WeekStrip } from "../components/WeekStrip";
 import { useLive } from "../events/EventsProvider";
-import { agentForChatMessage, agentsForPlan } from "../lib/agents";
+import { AGENTS, agentForChatMessage, agentsForPlan } from "../lib/agents";
 import { chargeMode } from "../lib/bank";
+import { type ChatBlock, chatBlock, EVENT_LINK } from "../lib/chatBlocks";
 import { daySummary } from "../lib/day";
 import {
   type AccountSignals,
@@ -45,9 +47,16 @@ import {
   clientsInfo,
   firstSteps,
 } from "../lib/firstSteps";
-import { formatDateTime, formatMoney, todayMx } from "../lib/format";
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatTime,
+  todayMx,
+} from "../lib/format";
 import { firstName } from "../lib/signup";
 import { plainText } from "../lib/team";
+import { dayCount } from "../lib/week";
 import { FIRST_CHARGE_PATH } from "./Bienvenida";
 import { PlanCard } from "./Planes";
 
@@ -116,6 +125,39 @@ function InlinePlan({ planId, initial }: { planId: string; initial?: Plan }) {
   );
 }
 
+/** Un aviso del equipo: quién lo firma, qué pasó y a dónde ir a verlo. */
+function EventBlock({
+  block,
+  at,
+}: {
+  block: Extract<ChatBlock, { kind: "event" }>;
+  at: string;
+}) {
+  const link = EVENT_LINK[block.agent as keyof typeof EVENT_LINK];
+  return (
+    <article className={`chat-event ${block.agent}`}>
+      <AgentAvatar agent={block.agent} size={28} />
+      <div className="chat-event-body">
+        <p className="chat-event-head">
+          <strong>{AGENTS[block.agent].name}</strong>
+          <span className="meta">{formatDateTime(at)}</span>
+        </p>
+        <p className="chat-event-title">{block.title}</p>
+        {block.detail.map((line) => (
+          <p key={line} className="chat-event-detail">
+            {line}
+          </p>
+        ))}
+        {link && (
+          <Link className="chat-event-link" to={link.to}>
+            {link.label}
+          </Link>
+        )}
+      </div>
+    </article>
+  );
+}
+
 /** Lo que espera tu sí y no vino de un mensaje: se abre aquí mismo. */
 function Waiting({ plans }: { plans: Plan[] }) {
   const v = useVocab();
@@ -167,31 +209,29 @@ function Waiting({ plans }: { plans: Plan[] }) {
   );
 }
 
-/** El día en corto (solo pantallas anchas): lo mismo que la agenda de hoy. */
+/**
+ * Tu día y tu semana (solo pantallas anchas): cómo va hoy, los 7 días que
+ * vienen con sus citas y, del día elegido, cada cita con su estado.
+ */
 function TodayPanel() {
-  const api = useApi();
   const { pending } = useTeam();
-  const day = todayMx();
-  const agenda = useResource(
-    (signal) =>
-      unwrap(api.GET("/agenda", { params: { query: { day } }, signal })),
-    [api, day],
-  );
-  useLive(
-    ["charge.updated", "payment.verified"],
-    useCallback(() => agenda.reload(), [agenda.reload]),
-  );
-  const summary = agenda.data ? daySummary(agenda.data.items) : null;
+  const today = todayMx();
+  const week = useWeek(today);
+  const [picked, setPicked] = useState<string | null>(null);
+  const day = picked ?? today;
+  const todayItems = week.data?.[0]?.items;
+  const summary = todayItems ? daySummary(todayItems) : null;
+  const items = week.data?.find((d) => d.day === day)?.items;
   return (
     <aside className="today" aria-labelledby="t-today">
       <h2 id="t-today">Hoy en corto</h2>
-      {!summary && agenda.error ? (
+      {!summary && week.error ? (
         <p className="muted small">
           No pude leer tu día.{" "}
           <button
             className="btn ghost small"
             type="button"
-            onClick={agenda.reload}
+            onClick={week.reload}
           >
             Reintentar
           </button>
@@ -202,7 +242,7 @@ function TodayPanel() {
           <Skeleton w="85%" h="0.85rem" className="sk-gap" />
         </SkeletonRegion>
       ) : summary.total === 0 ? (
-        <p className="today-big">Sin cobros todavía</p>
+        <p className="today-big">Sin cobros hoy</p>
       ) : (
         <>
           <p className="today-big">
@@ -225,6 +265,24 @@ function TodayPanel() {
           </div>
         </>
       )}
+      <section className="today-week" aria-labelledby="t-week">
+        <h3 id="t-week">Tu semana</h3>
+        <WeekStrip
+          start={today}
+          days={week.data?.map((d) => dayCount(d.day, d.items))}
+          selected={day}
+          onPick={(next) => setPicked(next === today ? null : next)}
+        />
+        {items && (
+          <DayList
+            items={items}
+            empty={
+              day === today ? "Hoy no hay citas." : "Ese día no hay citas."
+            }
+            label={`Citas del ${formatDate(day)}`}
+          />
+        )}
+      </section>
       <ul className="today-links">
         <li>
           <Link to="/planes">
@@ -236,7 +294,7 @@ function TodayPanel() {
         <li>
           <Link to="/agenda">
             <Icon name="agenda" size={18} />
-            Agenda de hoy
+            Agenda completa
           </Link>
         </li>
         <li>
@@ -253,6 +311,47 @@ function TodayPanel() {
         </li>
       </ul>
     </aside>
+  );
+}
+
+const DAY_LIST_MAX = 5;
+
+/** Las citas de un día, en corto: hora, quién y en qué va su cobro. */
+function DayList({
+  items,
+  empty,
+  label,
+}: {
+  items: readonly Charge[];
+  empty: string;
+  label: string;
+}) {
+  const all = items.filter((c) => c.status !== "cancelled");
+  if (all.length === 0) return <p className="muted small">{empty}</p>;
+  // El panel es un vistazo: las primeras, y el resto en la agenda.
+  const shown = all.slice(0, DAY_LIST_MAX);
+  return (
+    <>
+      <ul className="today-day" aria-label={label}>
+        {shown.map((c) => (
+          <li key={c.id}>
+            <Link to={`/cobros/${c.id}`}>
+              <span className="time">{formatTime(c.appointmentAt)}</span>
+              <span className="who">{c.patient.alias}</span>
+              <StatusBadge
+                status={c.status}
+                attendanceOnly={c.attendanceOnly}
+              />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {all.length > shown.length && (
+        <Link className="today-more" to="/agenda">
+          Ver las {all.length} en la agenda
+        </Link>
+      )}
+    </>
   );
 }
 
@@ -434,6 +533,11 @@ export function Chat() {
             <ErrorState error={history.error} onRetry={history.reload} />
           ) : (
             messages.map((m) => {
+              const block = chatBlock(m);
+              // Un hecho (cayó un pago, quedó agendada, sigue sin confirmar):
+              // bloque firmado por quien lo hizo, no una burbuja más.
+              if (block.kind === "event")
+                return <EventBlock key={m.id} block={block} at={m.at} />;
               const speaker = agentForChatMessage(m);
               return (
                 <div
@@ -445,7 +549,7 @@ export function Chat() {
                       <AgentTag agent={speaker.id} />
                     </p>
                   )}
-                  <p>{m.text}</p>
+                  <p className="bubble-text">{block.text}</p>
                   <p className="meta">
                     {formatDateTime(m.at)}
                     {m.status === "queued" && " · enviado"}

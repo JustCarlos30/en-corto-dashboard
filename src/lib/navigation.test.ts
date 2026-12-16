@@ -9,6 +9,7 @@ describe("mapa del dashboard", () => {
     expect(RAIL[0]).toMatchObject({ to: "/", label: "Chat" });
     expect(RAIL.map((i) => i.label)).toEqual([
       "Chat",
+      "Agenda",
       "Feed",
       "Finanzas",
       "Conectores",

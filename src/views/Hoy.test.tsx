@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { unwrap } from "../api/client";
 import { formatDate, shiftDay, todayMx } from "../lib/format";
+import { weekDays } from "../lib/week";
 import { mountApp, resetApp } from "../test/harness";
 import { daySummary } from "./Hoy";
 
@@ -22,7 +23,10 @@ describe("Hoy: navegación de días", () => {
   it("arranca en hoy, con «Hoy» deshabilitado y un solo «Nuevo»", async () => {
     const { seen } = await mountApp({ path: "/agenda" });
     await tallyIs("Van 11 de 12");
-    expect(agendaDays(seen)).toEqual([todayMx()]);
+    // El día elegido (hoy) y la tira de la semana: 7 días desde hoy.
+    await waitFor(() =>
+      expect(new Set(agendaDays(seen))).toEqual(new Set(weekDays(todayMx()))),
+    );
     expect(
       (screen.getByRole("button", { name: "Hoy" }) as HTMLButtonElement)
         .disabled,
@@ -103,8 +107,10 @@ describe("Hoy: navegación de días", () => {
     });
     await new Promise((r) => setTimeout(r, 50));
     const after = agendaDays(seen).slice(before);
-    expect(after.length).toBeGreaterThan(0);
-    expect(after.every((d) => d === yesterday)).toBe(true);
+    // Se recarga el día elegido; hoy solo como un día más de la tira semanal.
+    expect(after).toContain(yesterday);
+    const times = (day: string) => after.filter((d) => d === day).length;
+    expect(times(todayMx())).toBe(times(shiftDay(todayMx(), 1)));
   });
 });
 
