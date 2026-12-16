@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { ApiError, errorMessage, unwrap } from "../api/client";
 import type { Plan, PlanStep } from "../api/types";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { AgentTag } from "../components/AgentAvatar";
@@ -13,7 +14,7 @@ import {
   Working,
 } from "../components/Process";
 import { CardsSkeleton } from "../components/Skeleton";
-import { Empty, ErrorState, PageHeader } from "../components/ui";
+import { ConfirmAction, Empty, ErrorState, PageHeader } from "../components/ui";
 import { useEvents, useLive } from "../events/EventsProvider";
 import { AGENT_FOR_MISSING, agentForStep } from "../lib/agents";
 import { formatDateTime, relativeMinutes } from "../lib/format";
@@ -35,9 +36,9 @@ import {
 import { pollUntil } from "../lib/settle";
 
 const PLAN_STATUS: Record<Plan["status"], string> = {
-  pending: "Pendiente",
+  pending: "Por aprobar",
   done: "Aprobado",
-  rejected: "Descartado",
+  rejected: "Rechazado",
   expired: "Venció",
 };
 
@@ -195,6 +196,7 @@ export function PlanCard({
   /** Aprobado; el worker sigue ejecutando hasta `plan.updated`. */
   running?: boolean;
 }) {
+  const v = useVocab();
   const api = useApi();
   const now = useNow();
   const [selection, setSelection] = useState<Selection>(() => selectAll(plan));
@@ -255,7 +257,7 @@ export function PlanCard({
       <header className="plan-hdr">
         <h2 id={titleId}>
           {plan.source === "patient"
-            ? "Un paciente pide cambiar su cita"
+            ? `Un ${v.client} pide cambiar su cita`
             : plan.source === "app"
               ? "Lo que pediste tú"
               : "Tu equipo propone"}
@@ -275,8 +277,8 @@ export function PlanCard({
       </header>
       {plan.source === "patient" && (
         <p className="muted small">
-          Lo pidió el paciente por WhatsApp. Si lo apruebas, la cita cambia. Si
-          lo rechazas o vence, la cita sigue igual y el paciente lo sabe.
+          Lo pidió tu {v.client} por WhatsApp. Si lo apruebas, la cita cambia.
+          Si lo rechazas o vence, la cita sigue igual y tu {v.client} lo sabe.
         </p>
       )}
       <fieldset className="steps" disabled={!open || busy !== null}>
@@ -340,14 +342,17 @@ export function PlanCard({
                   ? "Elige qué aprobar"
                   : `Aprobar ${chosen} de ${pending}`}
           </button>
-          <button
-            className="btn ghost danger"
-            type="button"
-            disabled={busy !== null}
-            onClick={reject}
-          >
-            {busy === "reject" ? "Descartando…" : "Rechazar"}
-          </button>
+          {busy === "approve" ? null : (
+            // Como en la app: rechazar pide confirmar (no se hace ningún paso).
+            <ConfirmAction
+              className="btn ghost danger"
+              label="Rechazar"
+              prompt="¿Rechazarlo? No se hace ningún paso."
+              confirmLabel="Sí, rechazar"
+              busyLabel="Rechazando…"
+              onConfirm={reject}
+            />
+          )}
         </div>
       )}
       <p className="muted small">Propuesto {formatDateTime(plan.createdAt)}</p>
@@ -356,6 +361,7 @@ export function PlanCard({
 }
 
 export function Planes() {
+  const v = useVocab();
   const api = useApi();
   const { emit } = useEvents();
   const justProposed = Boolean(
@@ -458,9 +464,10 @@ export function Planes() {
     <section>
       <PageHeader title="Por aprobar" />
       <p className="muted lead">
-        Nada que mueva dinero o le escriba a un paciente sale sin tu aprobación.
-        Revisa los pasos y aprueba todos o solo algunos. Puede haber varios
-        planes a la vez: el tuyo y los cambios de cita que piden tus pacientes.
+        Nada que mueva dinero o le escriba a un {v.client} sale sin tu
+        aprobación. Revisa los pasos y aprueba todos o solo algunos. Puede haber
+        varios planes a la vez: el tuyo y los cambios de cita que piden tus{" "}
+        {v.clients}.
       </p>
       <div className="tabs" role="group" aria-label="Qué planes ver">
         <button

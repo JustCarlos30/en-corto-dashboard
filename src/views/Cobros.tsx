@@ -8,6 +8,7 @@ import {
 import { Link, useParams } from "react-router";
 import { errorMessage, unwrap, unwrapWithStatus } from "../api/client";
 import type { Charge, PaymentStatus } from "../api/types";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { AgentTag } from "../components/AgentAvatar";
@@ -24,6 +25,7 @@ import {
 } from "../components/ui";
 import { useLive } from "../events/EventsProvider";
 import { AGENT_FOR_PAYMENT } from "../lib/agents";
+import { cap, theVisit } from "../lib/business";
 import {
   formatDate,
   formatDateTime,
@@ -197,6 +199,7 @@ export function Cobros() {
 }
 
 export function CobroDetalle() {
+  const v = useVocab();
   const { id = "" } = useParams();
   const api = useApi();
   const [confirming, setConfirming] = useState(false);
@@ -291,7 +294,7 @@ export function CobroDetalle() {
             <StatusBadge status={c.status} attendanceOnly={c.attendanceOnly} />
           </PageHeader>
           <dl className="summary card">
-            <dt>Paciente</dt>
+            <dt>{cap(v.client)}</dt>
             <dd>
               {c.patient.id ? (
                 <Link to={`/pacientes/${c.patient.id}`}>{c.patient.alias}</Link>
@@ -311,7 +314,7 @@ export function CobroDetalle() {
             <dd>{formatMoney(c.amountMinor)}</dd>
             {c.totalMinor !== undefined && c.totalMinor !== c.amountMinor && (
               <>
-                <dt>Total de la consulta</dt>
+                <dt>Total de {theVisit(v)}</dt>
                 <dd>{formatMoney(c.totalMinor)}</dd>
               </>
             )}

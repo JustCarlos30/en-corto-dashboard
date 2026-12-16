@@ -2,6 +2,7 @@
 // (abajo en el teléfono), el equipo arriba al centro y la conversación en
 // medio. Lo que antes era navegación principal (agenda, pacientes, cobros…)
 // vive en «Más» y se puede pedir en el chat.
+
 import { useCallback, useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { unwrap } from "../api/client";
@@ -13,6 +14,7 @@ import { useAlerts } from "../events/AlertsProvider";
 import { useEvents, useLive } from "../events/EventsProvider";
 import { RAIL, titleFor } from "../lib/navigation";
 import { takeOnboarding, WELCOME_PATH } from "../lib/onboarding";
+import { useVocab } from "./business";
 import { CalendarProvider } from "./calendar";
 import { useApi, useRuntime } from "./context";
 import { TeamProvider, useTeam } from "./team";
@@ -84,7 +86,7 @@ export function Layout() {
   const api = useApi();
   const { status } = useEvents();
   const path = useLocation().pathname;
-  usePageTitle(titleFor(path));
+  usePageTitle(titleFor(path, useVocab()));
 
   // El worker cambia el registro de la CLABE: se recarga /me para mostrarlo.
   useLive(

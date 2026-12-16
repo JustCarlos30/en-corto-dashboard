@@ -25,7 +25,7 @@ describe("varios planes por aprobar", () => {
       })
     ).closest("article") as HTMLElement;
     expect(
-      within(patient).getByText(/Lo pidió el paciente por WhatsApp/),
+      within(patient).getByText(/Lo pidió tu paciente por WhatsApp/),
     ).toBeTruthy();
     expect(
       within(patient).getByText(/Ricardo Ibarra pide mover su cita/),

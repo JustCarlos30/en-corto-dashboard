@@ -19,7 +19,7 @@ export const VOICES: ReadonlyArray<{
   help: string;
 }> = [
   { id: "cercana", label: "Cercana", help: "Cálida, como una conocida." },
-  { id: "formal", label: "Formal", help: "Cortés y de consultorio." },
+  { id: "formal", label: "Formal", help: "Cortés y profesional." },
   { id: "directa", label: "Directa", help: "Breve y al grano." },
 ];
 
@@ -34,7 +34,7 @@ export const RULE_EXAMPLES = [
   "Recuerda un día antes a las 8 pm",
 ];
 
-/** Mensaje de ejemplo al paciente (confirmar su cita), según voz y trato. */
+/** Mensaje de ejemplo al cliente (confirmar su cita), según voz y trato. */
 export function sampleMessage(
   voice: Voice,
   treatment: Treatment,

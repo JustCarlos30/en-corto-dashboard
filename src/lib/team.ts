@@ -115,7 +115,7 @@ const PLAN_TITLE: Record<Plan["status"], string> = {
 const SOURCE: Record<Plan["source"], string> = {
   assistant: "Lo propuso tu equipo",
   app: "Lo armaste tú",
-  patient: "Lo pidió un paciente",
+  patient: "Lo pidió un cliente",
 };
 
 function doneLabel(st: PlanStep): string {

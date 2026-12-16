@@ -55,7 +55,7 @@ describe("dashboard con el simulador", () => {
     expect(tally.textContent).toBe("Van 11 de 12");
     // Luis mandó captura: sigue pendiente.
     const luis = screen.getByText("Luis Peña").closest("a");
-    expect(luis?.textContent).toContain("Pendiente");
+    expect(luis?.textContent).toContain("Esperando al banco");
     expect(luis?.textContent).not.toContain("¡Ya cayó!");
     expect(sessionStorage.getItem("encorto.session")).toContain("refreshToken");
   });

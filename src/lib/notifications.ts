@@ -47,8 +47,8 @@ export const PUSH_PREFS: ReadonlyArray<{
   {
     key: "patientAlert",
     type: "patient.alert",
-    label: "Avisos de pacientes",
-    help: "cobro enviado, mensaje o cambio de cita pedidos por un paciente",
+    label: "Avisos de tus clientes",
+    help: "cobro enviado, mensaje o cambio de cita que pide un cliente",
   },
 ];
 

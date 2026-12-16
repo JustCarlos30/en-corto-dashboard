@@ -53,6 +53,11 @@ export function useAuth(): AuthApi {
   return value;
 }
 
+/** La sesión si hay AuthProvider arriba (null en piezas montadas sueltas). */
+export function useOptionalAuth(): AuthApi | null {
+  return useContext(AuthContext);
+}
+
 /** Sesión de operadora ya resuelta (las vistas solo existen con ella). */
 export function useMe(): Me {
   const { state } = useAuth();

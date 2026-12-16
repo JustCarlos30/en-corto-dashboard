@@ -3,6 +3,7 @@
 // mensaje (lo que armaste en «Nuevo» o lo que pidió un paciente) aparece al
 // final, firmado por quien lo propone. A la derecha, en pantallas anchas, el
 // día en corto.
+
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -14,6 +15,7 @@ import {
 import { Link, useSearchParams } from "react-router";
 import { errorMessage, unwrap } from "../api/client";
 import type { ChatMessage, Plan } from "../api/types";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useTeam } from "../app/team";
 import { useResource } from "../app/useResource";
@@ -110,6 +112,7 @@ function InlinePlan({ planId, initial }: { planId: string; initial?: Plan }) {
 
 /** Lo que espera tu sí y no vino de un mensaje: se abre aquí mismo. */
 function Waiting({ plans }: { plans: Plan[] }) {
+  const v = useVocab();
   const [open, setOpen] = useState<string | null>(null);
   if (plans.length === 0) return null;
   const lead = agentsForPlan(plans[0] as Plan)[0];
@@ -130,7 +133,7 @@ function Waiting({ plans }: { plans: Plan[] }) {
               <span>
                 <strong>
                   {p.source === "patient"
-                    ? "Un paciente pide cambiar su cita"
+                    ? `Un ${v.client} pide cambiar su cita`
                     : p.source === "app"
                       ? "Lo que pediste tú"
                       : "Tu equipo propone"}
@@ -248,6 +251,7 @@ function TodayPanel() {
 }
 
 export function Chat() {
+  const v = useVocab();
   const api = useApi();
   const me = useMe();
   const { pending, setWaiting, loaded: teamLoaded } = useTeam();
@@ -306,7 +310,7 @@ export function Chat() {
     bank: bankSignal(me),
     clientChannel: me.clientChannel ?? null,
   };
-  const checklist = firstSteps(signals);
+  const checklist = firstSteps(signals, v);
 
   // El historial llega del más reciente al más viejo; se pinta al revés.
   const server = history.data?.items ?? [];
@@ -412,7 +416,7 @@ export function Chat() {
               "hidden" && (
               <div className="first-run">
                 <Link className="btn primary big" to={FIRST_CHARGE_PATH}>
-                  Agrega a tu primer paciente
+                  Agrega a tu primer {v.client}
                 </Link>
               </div>
             )}

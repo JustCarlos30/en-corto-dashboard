@@ -62,6 +62,8 @@ pnpm api:types                        # regenera src/api/schema.d.ts
 
 Dilo como lo ve la profesional: «Por aprobar» (no «Planes»; la ruta sigue siendo `/planes` por el contrato), «equipo» (no «asistente»), «¡Ya cayó!», «Van X de N», «Sin cobros todavía». El equipo: En Corto (la nube), La Agenda, El Recordatorio, Memoria, Quién es quién y El Banco (no es IA: solo cuenta lo que el banco confirma). Superficies: Chat, Feed, Finanzas, Conectores, Apariencia y «Creación de contenido (próximamente)».
 
+Las palabras siguen al giro del negocio, igual que en la app (`src/lib/business.ts`, copia del de la app): consultorio → «paciente», «consulta», «tu consultorio»; clases → «alumno», «clase»; a domicilio → «servicio»; sin giro conocido, las neutras («cliente», «cita», «tu negocio»). El giro se pregunta en el alta, viaja en `specialty` del perfil (la API no tiene otro campo) y se guarda en el navegador (`en-corto.giro`). En pantallas usa `useVocab()` (`src/app/business.ts`); no escribas «paciente» ni «consultorio» a mano. Lo que no tiene giro a la mano (entrar, errores del sistema) va en neutro.
+
 ## Lo retirado: no se reintroduce
 
 - El código por WhatsApp y la entrada por teléfono: solo se entra con Google.

@@ -2,11 +2,13 @@
 // solo asistente con herramientas distintas; aquí se ve quién propone qué.
 
 import { Link } from "react-router";
+import { useVocab } from "../app/business";
 import { AgentAvatar } from "../components/AgentAvatar";
 import { PageHeader } from "../components/ui";
 import { AGENT_ORDER, AGENTS } from "../lib/agents";
 
 export function Equipo() {
+  const v = useVocab();
   return (
     <section aria-labelledby="t-equipo">
       <PageHeader title="Tu equipo" />
@@ -20,7 +22,7 @@ export function Equipo() {
       </p>
       <p className="lead">
         <Link to="/alma">El alma de tu equipo</Link>: define cómo trabaja y cómo
-        le habla a tus pacientes.
+        le habla a tus {v.clients}.
       </p>
       <ul className="team">
         {AGENT_ORDER.map((id) => {

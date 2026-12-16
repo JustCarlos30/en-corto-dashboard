@@ -418,7 +418,7 @@ describe("Ajustes: aviso de pacientes", () => {
   it("la preferencia patientAlert se puede apagar", async () => {
     const { user, seen } = await mountApp({ path: "/ajustes" });
     const box = await screen.findByRole("checkbox", {
-      name: /Avisos de pacientes/,
+      name: /Avisos de tus clientes/,
     });
     expect((box as HTMLInputElement).checked).toBe(true);
     await user.click(box);
@@ -692,5 +692,33 @@ describe("Ajustes: avisar de citas sin confirmar", () => {
       name: "Avisarme de citas sin confirmar",
     });
     expect(picked()?.parentElement?.textContent).toBe("Apagado");
+  });
+});
+
+describe("Ajustes: tipo de negocio", () => {
+  it("cambia el giro: lo manda en specialty y las palabras cambian", async () => {
+    const { user, seen } = await mountApp({ path: "/ajustes" });
+    const perfil = (
+      await screen.findByRole("heading", { name: "Perfil" })
+    ).closest("section") as HTMLElement;
+    // «Nutrición» (texto libre de antes) cuenta como consultorio y no se pierde.
+    // «Consultorio»: el nombre del campo y el tipo de negocio.
+    expect(within(perfil).getAllByText("Consultorio")).toHaveLength(2);
+    expect(within(perfil).getByText("Nutrición")).toBeTruthy();
+    expect(within(perfil).getByText("Precio por consulta")).toBeTruthy();
+    await user.click(within(perfil).getByRole("button", { name: "Editar" }));
+    await user.selectOptions(within(perfil).getByRole("combobox"), "clases");
+    await user.click(within(perfil).getByRole("button", { name: "Guardar" }));
+    expect(await within(perfil).findByText("Perfil guardado.")).toBeTruthy();
+    expect(within(perfil).getByText("Clases o asesorías")).toBeTruthy();
+    expect(within(perfil).getByText("Negocio")).toBeTruthy();
+    expect(within(perfil).getByText("Precio por clase")).toBeTruthy();
+    expect(seen.some((r) => r.method === "PATCH" && r.path === "/v1/me")).toBe(
+      true,
+    );
+    expect(localStorage.getItem("en-corto.giro")).toBe("clases");
+    expect(
+      screen.getByText(/cómo le habla tu equipo a tus alumnos/),
+    ).toBeTruthy();
   });
 });

@@ -1,5 +1,5 @@
 // Aviso de citas sin confirmar (D30): cuántas horas antes de la cita el equipo
-// le avisa si el paciente no ha confirmado. 0 = apagado. El servidor decide.
+// le avisa si el cliente no ha confirmado. 0 = apagado. El servidor decide.
 import type { Me } from "../api/types";
 
 export type UnconfirmedHours = 0 | 1 | 2 | 3;
@@ -22,6 +22,6 @@ export function unconfirmedHours(
   return h === 1 || h === 2 || h === 3 ? h : 0;
 }
 
-export function unconfirmedHelp(client = "paciente"): string {
+export function unconfirmedHelp(client = "cliente"): string {
   return `Si tu ${client} no confirma antes de ese tiempo, tu equipo te avisa para que decidas si le recuerdas o liberas el espacio.`;
 }

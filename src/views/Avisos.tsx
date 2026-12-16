@@ -2,10 +2,12 @@
 // no son un historial guardado: la lista es de esta sesión. Lo que sigue
 // pendiente sí se reconstruye por REST (pedidos de cambio de cita por aprobar y
 // cobros que no sabemos si llegaron).
+
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { unwrap } from "../api/client";
 import type { Charge } from "../api/types";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { RowsSkeleton } from "../components/Skeleton";
@@ -43,6 +45,7 @@ function useCharges(ids: string[]): Map<string, Charge> {
 }
 
 export function Avisos() {
+  const v = useVocab();
   const api = useApi();
   const { alerts, markAllRead, dismiss } = useAlerts();
   const charges = useCharges([...new Set(alerts.map((a) => a.chargeId))]);
@@ -92,10 +95,10 @@ export function Avisos() {
     <section aria-labelledby="t-avisos">
       <PageHeader title="Avisos" />
       <h2 id="t-avisos" className="sr-only">
-        Lo que hacen tus pacientes
+        Lo que hacen tus {v.clients}
       </h2>
       <p className="muted lead">
-        Lo que tus pacientes hacen en WhatsApp: pagar, escribirte o pedir otro
+        Lo que tus {v.clients} hacen en WhatsApp: pagar, escribirte o pedir otro
         horario.
       </p>
 
@@ -114,7 +117,7 @@ export function Avisos() {
           {patientPlans.map((plan) => (
             <li key={plan.id} className="alert warn">
               <div>
-                <p className="strong">Un paciente pidió cambiar su cita</p>
+                <p className="strong">Un {v.client} pidió cambiar su cita</p>
                 <p className="small">
                   {plan.steps[0]?.summary.replace(/\*/g, "") ?? ""}
                 </p>
@@ -144,7 +147,7 @@ export function Avisos() {
       <h2 className="section-title">Desde que abriste esta ventana</h2>
       {alerts.length === 0 ? (
         <Empty title="Todavía no ha pasado nada.">
-          Cuando un paciente pague, te escriba o pida cambiar su cita, aparece
+          Cuando un {v.client} pague, te escriba o pida cambiar su cita, aparece
           aquí al momento. Estos avisos no se guardan: si recargas o cierras la
           ventana se borran (lo que sigue pendiente lo ves arriba).
         </Empty>
@@ -152,7 +155,7 @@ export function Avisos() {
         <ul className="alerts" aria-label="Avisos de esta sesión">
           {alerts.map((alert) => {
             const charge = charges.get(alert.chargeId);
-            const view = describeAlert(alert, charge, fmt);
+            const view = describeAlert(alert, charge, fmt, v.client);
             return (
               <li key={alert.key} className={`alert ${view.tone}`}>
                 <div>

@@ -24,7 +24,8 @@ describe("aviso de citas sin confirmar", () => {
   });
 
   it("explica en una línea", () => {
-    expect(unconfirmedHelp()).toBe(
+    expect(unconfirmedHelp()).toMatch(/^Si tu cliente no confirma/);
+    expect(unconfirmedHelp("paciente")).toBe(
       "Si tu paciente no confirma antes de ese tiempo, tu equipo te avisa para que decidas si le recuerdas o liberas el espacio.",
     );
   });

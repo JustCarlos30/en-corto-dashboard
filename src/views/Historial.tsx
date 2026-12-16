@@ -1,4 +1,4 @@
-// «Lo que ha hecho tu equipo»: se abre tocando al equipo arriba del chat. Cada
+// «Actividad del equipo»: se abre tocando al equipo arriba del chat. Cada
 // plan con sus pasos (cada paso con el agente que lo propuso y cómo quedó) y
 // cada pago que confirmó El Banco, lo más reciente primero. Sale de /plans y
 // /payments: el backend no tiene un historial de tareas aparte (lib/team.ts).
@@ -84,7 +84,7 @@ export function Historial() {
 
   return (
     <section aria-labelledby="t-historial">
-      <PageHeader title="Lo que ha hecho tu equipo" />
+      <PageHeader title="Actividad del equipo" />
       <h2 id="t-historial" className="sr-only">
         Tareas de tu equipo, lo más reciente primero
       </h2>

@@ -99,12 +99,12 @@ describe("pantalla de entrar", () => {
     expect(screen.queryByRole("textbox")).toBe(null);
     expect(screen.queryByText(/código|Teléfono/)).toBe(null);
     expect(
-      screen.getByRole("heading", { name: "Cobra tus consultas con CoDi." }),
+      screen.getByRole("heading", { name: "Cobra tus citas con CoDi." }),
     ).toBeTruthy();
     expect(
       screen.getByText("Tú apruebas cada cobro. El banco confirma cada pago."),
     ).toBeTruthy();
-    expect(screen.getByText("Tus pacientes solo usan WhatsApp.")).toBeTruthy();
+    expect(screen.getByText("Tus clientes solo usan WhatsApp.")).toBeTruthy();
   });
 
   it("el botón pide POST /login/start con return=app y explica un 429", async () => {

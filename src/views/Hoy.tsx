@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { unwrap } from "../api/client";
+import { useVocab } from "../app/business";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
 import { ListSkeleton } from "../components/Skeleton";
@@ -26,6 +27,7 @@ export { daySummary };
 
 /** Cuenta nueva: sin pacientes ni citas, estos son los primeros pasos. */
 function FirstSteps() {
+  const v = useVocab();
   const api = useApi();
   const patients = useResource(
     (signal) =>
@@ -37,7 +39,7 @@ function FirstSteps() {
       <Empty title="Tu cuenta está lista. Empecemos.">
         <ol className="first-steps">
           <li>
-            <Link to="/pacientes">Guarda a tu primer paciente</Link> con su
+            <Link to="/pacientes">Guarda a tu primer {v.client}</Link> con su
             número y su permiso para escribirle.
           </li>
           <li>
@@ -50,7 +52,7 @@ function FirstSteps() {
           </li>
           <li>
             Opcional: define <Link to="/alma">el alma de tu equipo</Link>, cómo
-            habla y cómo trabaja con tus pacientes.
+            habla y cómo trabaja con tus {v.clients}.
           </li>
         </ol>
       </Empty>
@@ -64,6 +66,7 @@ function FirstSteps() {
 }
 
 export function Hoy() {
+  const v = useVocab();
   const api = useApi();
   const [today, setToday] = useState(() => todayMx());
   // null = sigue a «hoy»: si la pestaña queda abierta pasada la medianoche,
@@ -191,8 +194,8 @@ export function Hoy() {
             {fromPatients > 0 &&
               ` · ${
                 fromPatients === 1
-                  ? "uno es un pedido de un paciente"
-                  : `${fromPatients} son pedidos de pacientes`
+                  ? `uno es un pedido de un ${v.client}`
+                  : `${fromPatients} son pedidos de ${v.clients}`
               }`}
             . No se manda nada sin tu sí.
           </span>

@@ -2,9 +2,11 @@
 // «Conecta tus herramientas» (/bienvenida, opcional) y «Listo» (/bienvenida/listo):
 // cómo va la CLABE en una línea, cobrar la primera consulta o ir al chat.
 // La vuelta de Google (ventana o redirección) regresa a /bienvenida.
+
 import { useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { unwrap } from "../api/client";
+import { useVocab } from "../app/business";
 import { useCalendar } from "../app/calendar";
 import { useApi } from "../app/context";
 import { useResource } from "../app/useResource";
@@ -13,6 +15,7 @@ import { Icon } from "../components/Icon";
 import { BankLine, PHASE_TEXT, useBankRetry } from "../components/SetupCards";
 import { Skeleton, SkeletonRegion } from "../components/Skeleton";
 import { ErrorState } from "../components/ui";
+import { firstVisit } from "../lib/business";
 import { LISTO_PATH, markWelcomed, WELCOME_PATH } from "../lib/onboarding";
 import { firstName } from "../lib/signup";
 
@@ -157,6 +160,7 @@ export function Herramientas() {
 
 /** «Listo, Mariana.»: la CLABE, la primera consulta y el chat. */
 export function Bienvenida() {
+  const v = useVocab();
   useMarkWelcomed();
   const me = useMe();
   const name = firstName(me.profile?.name ?? "");
@@ -196,7 +200,7 @@ export function Bienvenida() {
       )}
       <div className="welcome-actions">
         <Link className="btn primary big" to={FIRST_CHARGE_PATH}>
-          Cobra tu primera consulta
+          Cobra {firstVisit(v)}
         </Link>
         <Link className="welcome-link" to="/">
           Ir al chat

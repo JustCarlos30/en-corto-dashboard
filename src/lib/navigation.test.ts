@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { MORE_MENU, RAIL, ROUTES, titleFor } from "./navigation";
+import { vocab } from "./business";
+import { moreMenu, RAIL, ROUTES, titleFor } from "./navigation";
+
+const MORE_MENU = moreMenu();
 
 describe("mapa del dashboard", () => {
   it("el riel: el chat es la casa y lleva los mismos lugares que la app", () => {
@@ -56,6 +59,19 @@ describe("mapa del dashboard", () => {
       ...MORE_MENU.flatMap((s) => s.items.map((i) => i.to)),
     ];
     expect(all).not.toContain("/contenido");
+  });
+
+  it("«Pacientes» y su ayuda siguen al giro, como en la app", () => {
+    const labels = (m: ReturnType<typeof moreMenu>) =>
+      m.flatMap((s) => s.items.map((i) => i.label));
+    expect(labels(moreMenu())).toContain("Clientes");
+    expect(labels(moreMenu(vocab("consultorio")))).toContain("Pacientes");
+    expect(labels(moreMenu(vocab("clases")))).toContain("Alumnos");
+    const avisos = moreMenu(vocab("consultorio"))
+      .flatMap((s) => s.items)
+      .find((i) => i.to === "/avisos");
+    expect(avisos?.help).toBe("Lo que tus pacientes hacen en WhatsApp.");
+    expect(labels(moreMenu())).toContain("Actividad del equipo");
   });
 
   it("cada ruta tiene título", () => {

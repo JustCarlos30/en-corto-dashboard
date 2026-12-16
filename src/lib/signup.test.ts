@@ -11,11 +11,14 @@ import {
   FIELD_STEPS,
   firstMissing,
   holderOf,
+  kindLabel,
   loadAlta,
   mergeDraft,
   nextStep,
   previousStep,
+  reviewLabels,
   saveAlta,
+  stepCopy,
   stepError,
   yesHolder,
 } from "./signup";
@@ -25,6 +28,7 @@ const CLABE = "032180000118359719";
 const FULL: AltaForm = {
   ...EMPTY_ALTA,
   name: "Mariana Lozano",
+  kind: "consultorio",
   clinic: "Nutrición Lozano",
   price: "550",
   deposit: { mode: "none", percent: "", fixed: "" },
@@ -35,9 +39,10 @@ const FULL: AltaForm = {
 afterEach(() => localStorage.clear());
 
 describe("el alta, un paso por pantalla", () => {
-  it("seis pasos en orden (el anticipo después del precio) y luego la revisión", () => {
+  it("siete pasos en orden, como la app (el giro después del nombre) y luego la revisión", () => {
     expect(FIELD_STEPS).toEqual([
       "name",
+      "kind",
       "clinic",
       "price",
       "deposit",
@@ -107,10 +112,11 @@ describe("el alta, un paso por pantalla", () => {
     expect(fixed).toMatchObject({ depositMinor: 15000, depositPercent: 0 });
   });
 
-  it("sin anticipo manda 0, sin especialidad, y el titular según la respuesta", () => {
+  it("sin anticipo manda 0, el giro en specialty y el titular según la respuesta", () => {
     expect(draftBody(FULL)).toEqual({
       name: "Mariana Lozano",
       clinic: "Nutrición Lozano",
+      specialty: "Consultorio",
       priceMinor: 55000,
       depositMinor: 0,
       depositPercent: 0,
@@ -132,11 +138,14 @@ describe("el alta, un paso por pantalla", () => {
     expect(back.clabeMasked).toBe("•••• 9719");
     expect(back.name).toBe("Mariana Lozano");
     expect(back.deposit.mode).toBe("none");
+    expect(back.kind).toBe("consultorio");
     expect(firstMissing(back)).toBe("clabe");
   });
 
   it("si ya había CLABE, el apoyo pide escribirla otra vez", () => {
-    expect(clabeSupport("")).toBe("Ahí te llega lo que cobras.");
+    expect(clabeSupport("")).toBe(
+      "Para que los cobros CoDi lleguen directo a tu cuenta.",
+    );
     expect(clabeSupport("•••• 1234")).toBe(
       "Ya teníamos •••• 1234. Escríbela completa otra vez.",
     );
@@ -152,8 +161,10 @@ describe("el alta, un paso por pantalla", () => {
       depositPercent: 0,
       clabeMasked: "•••• 9719",
       holder: "Mariana Lozano",
+      specialty: "Nutrición",
     });
     expect(merged).toMatchObject({
+      kind: "consultorio",
       price: "550",
       holderSelf: true,
       clabeMasked: "•••• 9719",
@@ -193,5 +204,51 @@ describe("bienvenida una sola vez por cuenta", () => {
     expect(takeOnboarding("op_1")).toBe(false);
     markOnboarding();
     expect(takeOnboarding("op_1")).toBe(false);
+  });
+});
+
+describe("el alta habla con las palabras del giro", () => {
+  it("sin giro pregunta neutro; con giro, con sus palabras", () => {
+    expect(stepCopy("clinic", null).title).toBe("¿Cómo se llama tu negocio?");
+    expect(stepCopy("clinic", "consultorio").title).toBe(
+      "¿Cómo se llama tu consultorio?",
+    );
+    expect(stepCopy("price", "consultorio").title).toBe(
+      "¿Cuánto cobras por consulta?",
+    );
+    expect(stepCopy("price", "clases").title).toBe("¿Cuánto cobras por clase?");
+    expect(stepCopy("deposit", "domicilio").title).toBe(
+      "¿Pides anticipo para apartar el servicio?",
+    );
+    expect(stepCopy("deposit", null).support).toMatch(
+      /^Con anticipo, tu cliente/,
+    );
+    expect(stepCopy("clinic", "clases").support).toBe(
+      "Es el nombre que ven tus alumnos en WhatsApp y en sus cobros.",
+    );
+  });
+
+  it("el giro es obligatorio y el error del nombre usa su palabra", () => {
+    expect(stepError("kind", { ...FULL, kind: null })).toBe(
+      "Elige el que más se parezca a tu negocio.",
+    );
+    expect(stepError("clinic", { ...FULL, clinic: "" })).toBe(
+      "Escribe el nombre de tu consultorio.",
+    );
+    expect(stepError("clinic", { ...FULL, kind: null, clinic: "" })).toBe(
+      "Escribe el nombre de tu negocio.",
+    );
+    expect(firstMissing({ ...FULL, kind: null })).toBe("kind");
+  });
+
+  it("la revisión nombra el giro y el precio con su palabra", () => {
+    expect(reviewLabels("clases")).toMatchObject({
+      kind: "Tipo de negocio",
+      clinic: "Negocio",
+      price: "Precio por clase",
+    });
+    expect(kindLabel("estudio")).toBe("Estudio o taller");
+    expect(kindLabel(null)).toBe("");
+    expect(draftBody({ ...FULL, kind: null })).not.toHaveProperty("specialty");
   });
 });

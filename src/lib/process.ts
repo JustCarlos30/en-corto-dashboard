@@ -54,14 +54,14 @@ export function stepNote(
 
 const CHARGE = ["cobro CoDi", "cobros CoDi"] as const;
 const NOUNS: Record<PlanStep["kind"], readonly [string, string]> = {
-  // El cobro a un paciente nuevo se nombra igual que cualquier cobro.
+  // El cobro a un cliente nuevo se nombra igual que cualquier cobro.
   charge: CHARGE,
   chargeNew: CHARGE,
   remind: ["recordatorio", "recordatorios"],
   move: ["cambio de cita", "cambios de cita"],
   event: ["cita nueva", "citas nuevas"],
   attendance: ["asistencia", "asistencias"],
-  patient: ["paciente nuevo", "pacientes nuevos"],
+  patient: ["cliente nuevo", "clientes nuevos"],
   remember: ["dato para recordar", "datos para recordar"],
   message: ["mensaje", "mensajes"],
   cancel: ["cobro por cancelar", "cobros por cancelar"],

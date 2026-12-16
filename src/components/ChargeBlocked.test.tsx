@@ -6,12 +6,12 @@ import { ChargeBlockedNotice, StatusBadge } from "./ui";
 afterEach(cleanup);
 
 describe("sin CLABE activa: solo asistencia", () => {
-  it("el cobro aprobado así se lee «Solo asistencia», no «Enviado»", () => {
+  it("el cobro aprobado así se lee «Solo asistencia», no «Ofrecido»", () => {
     render(<StatusBadge status="offered" attendanceOnly />);
     expect(screen.getByText("Solo asistencia")).toBeTruthy();
     cleanup();
     render(<StatusBadge status="offered" />);
-    expect(screen.getByText("Enviado")).toBeTruthy();
+    expect(screen.getByText("Ofrecido")).toBeTruthy();
     cleanup();
     // Una vez pagado manda el estado real (no aplica en este modo, pero nunca
     // tapa un «¡Ya cayó!»).

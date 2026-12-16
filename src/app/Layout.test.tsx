@@ -1,5 +1,6 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { vocab } from "../lib/business";
 import { mountApp, resetApp } from "../test/harness";
 import { titleFor } from "./Layout";
 
@@ -14,13 +15,17 @@ describe("título por pantalla", () => {
     expect(titleFor("/agenda")).toBe("Agenda");
     expect(titleFor("/feed")).toBe("Feed");
     expect(titleFor("/finanzas")).toBe("Finanzas");
-    expect(titleFor("/historial")).toBe("Lo que ha hecho tu equipo");
+    expect(titleFor("/historial")).toBe("Actividad del equipo");
     expect(titleFor("/contenido")).toBe("Creación de contenido");
     expect(titleFor("/nuevo")).toBe("Nuevo");
     expect(titleFor("/cobros")).toBe("Cobros");
     expect(titleFor("/cobros/cob_1")).toBe("Cobro");
-    expect(titleFor("/pacientes")).toBe("Pacientes");
-    expect(titleFor("/pacientes/abc")).toBe("Paciente");
+    // «Pacientes» sigue al giro; sin giro, «Clientes».
+    expect(titleFor("/pacientes")).toBe("Clientes");
+    expect(titleFor("/pacientes/abc")).toBe("Cliente");
+    expect(titleFor("/pacientes", vocab("consultorio"))).toBe("Pacientes");
+    expect(titleFor("/pacientes/abc", vocab("consultorio"))).toBe("Paciente");
+    expect(titleFor("/pacientes", vocab("clases"))).toBe("Alumnos");
     expect(titleFor("/ajustes")).toBe("Ajustes");
   });
 

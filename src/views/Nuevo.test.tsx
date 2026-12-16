@@ -346,7 +346,7 @@ describe("Nuevo: mensaje a un paciente", () => {
     await mountApp({ path: "/nuevo?tipo=mensaje" });
     expect(
       await screen.findByText(
-        /Solo se le puede escribir si el paciente te escribió en las últimas 24 horas/,
+        /Solo se le puede escribir si tu paciente te escribió en las últimas 24 horas/,
       ),
     ).toBeTruthy();
   });

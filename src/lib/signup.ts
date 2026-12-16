@@ -1,9 +1,19 @@
-// El alta, un paso por pantalla: nombre, consultorio, precio, anticipo, CLABE
-// y titular, y al final «Revisa y activa». Por dentro es el mismo alta de siempre:
+// El alta, un paso por pantalla: nombre, tipo de negocio, nombre del negocio,
+// precio, anticipo, CLABE y titular, y al final «Revisa y activa». El tipo de
+// negocio (lib/business.ts) cambia las palabras de los pasos que siguen y se
+// manda en `specialty`. Por dentro es el mismo alta de siempre:
 // PUT /signup/draft → POST /signup/confirm. Aquí vive la lógica pura y el
 // texto; la pantalla está en src/onboarding/Alta.tsx. Mismo texto y orden que
 // la app móvil.
 import type { SignupDraft, SignupInput } from "../api/types";
+import {
+  type BusinessKind,
+  businessOption,
+  isBusinessKind,
+  kindFromSpecialty,
+  theVisit,
+  vocab,
+} from "./business";
 import { clabeError, cleanClabe } from "./clabe";
 import {
   choiceFromProfile,
@@ -19,6 +29,7 @@ import { parsePesos } from "./format";
 
 export type FieldStep =
   | "name"
+  | "kind"
   | "clinic"
   | "price"
   | "deposit"
@@ -28,6 +39,7 @@ export type AltaStep = FieldStep | "review";
 
 export const FIELD_STEPS: readonly FieldStep[] = [
   "name",
+  "kind",
   "clinic",
   "price",
   "deposit",
@@ -37,6 +49,8 @@ export const FIELD_STEPS: readonly FieldStep[] = [
 
 export interface AltaForm {
   name: string;
+  /** Tipo de negocio; se manda en `specialty` (lib/business.ts). */
+  kind: BusinessKind | null;
   clinic: string;
   price: string;
   /** El anticipo (mode null: todavía no contesta). */
@@ -53,6 +67,7 @@ export interface AltaForm {
 
 export const EMPTY_ALTA: AltaForm = {
   name: "",
+  kind: null,
   clinic: "",
   price: "",
   deposit: emptyDeposit,
@@ -62,7 +77,7 @@ export const EMPTY_ALTA: AltaForm = {
   clabeMasked: "",
 };
 
-/** El texto de cada pantalla. */
+/** El texto fijo de cada pantalla (lo que cambia con el giro: `stepCopy`). */
 export const ALTA_COPY = {
   back: "Atrás",
   exit: "Salir",
@@ -70,31 +85,7 @@ export const ALTA_COPY = {
   exitConfirm: "Salir",
   exitCancel: "Seguir",
   next: "Continuar",
-  name: {
-    title: "¿Cómo te llamas?",
-    placeholder: "Mariana Lozano",
-    support: "Son 6 pasos. Ten a la mano tu CLABE.",
-  },
-  clinic: {
-    title: "¿Cómo se llama tu consultorio?",
-    placeholder: "Nutrición Lozano",
-  },
-  price: {
-    title: "¿Cuánto cobras por consulta?",
-    support: "Es el monto de cada cobro CoDi; lo cambias cuando quieras.",
-  },
-  deposit: {
-    title: "¿Pides anticipo para apartar la consulta?",
-    support:
-      "Con anticipo, tu paciente aparta su consulta pagando solo una parte; el resto lo cobras después. Lo cambias cuando quieras.",
-  },
-  clabe: {
-    title: "Tu CLABE",
-    placeholder: "18 dígitos",
-    support: "Ahí te llega lo que cobras.",
-  },
   holder: {
-    title: "¿La cuenta está a tu nombre?",
     no: "No, es de otra persona",
     otherLabel: "Nombre del titular, como aparece en el banco",
   },
@@ -107,6 +98,82 @@ export const ALTA_COPY = {
   },
 } as const;
 
+export interface StepCopy {
+  title: string;
+  /** Por qué se pide, en una línea. */
+  support: string;
+  placeholder: string;
+}
+
+/** El texto de cada paso con las palabras del tipo de negocio (como la app). */
+export function stepCopy(step: FieldStep, kind: BusinessKind | null): StepCopy {
+  const v = vocab(kind);
+  switch (step) {
+    case "name":
+      return {
+        title: "¿Cómo te llamas?",
+        support: `Así te llama tu equipo. Son ${FIELD_STEPS.length} pasos; ten a la mano tu CLABE.`,
+        placeholder: "Mariana Lozano",
+      };
+    case "kind":
+      return {
+        title: "¿Qué tipo de negocio tienes?",
+        support: `Para hablarte con tus palabras: ${kind ? `${v.clients}, ${v.visit}s` : "pacientes o clientes, consultas o citas"}.`,
+        placeholder: "",
+      };
+    case "clinic":
+      return {
+        title: v.placeQuestion,
+        support: `Es el nombre que ven tus ${v.clients} en WhatsApp y en sus cobros.`,
+        placeholder: v.placeExample,
+      };
+    case "price":
+      return {
+        title: `¿Cuánto cobras por ${v.visit}?`,
+        support: "Es el monto de cada cobro CoDi; lo cambias cuando quieras.",
+        placeholder: "",
+      };
+    case "deposit":
+      return {
+        title: `¿Pides anticipo para apartar ${theVisit(v)}?`,
+        support: `Con anticipo, tu ${v.client} aparta su ${v.visit} pagando solo una parte; el resto lo cobras después. Lo cambias cuando quieras.`,
+        placeholder: "",
+      };
+    case "clabe":
+      return {
+        title: "Tu CLABE",
+        support: "Para que los cobros CoDi lleguen directo a tu cuenta.",
+        placeholder: "18 dígitos",
+      };
+    case "holder":
+      return {
+        title: "¿La cuenta está a tu nombre?",
+        support: "El banco lo revisa para que el dinero no se regrese.",
+        placeholder: "",
+      };
+  }
+}
+
+/** Las filas de «Revisa y activa» (mismas etiquetas que la app). */
+export function reviewLabels(
+  kind: BusinessKind | null,
+): Record<FieldStep, string> {
+  return {
+    name: "Nombre",
+    kind: "Tipo de negocio",
+    clinic: "Negocio",
+    price: `Precio por ${vocab(kind).visit}`,
+    deposit: "Anticipo",
+    clabe: "CLABE",
+    holder: "Titular",
+  };
+}
+
+/** «Consultorio», «Estudio o taller»… o vacío si no ha elegido. */
+export function kindLabel(kind: BusinessKind | null): string {
+  return kind ? businessOption(kind).label : "";
+}
+
 export function yesHolder(name: string): string {
   return `Sí, a nombre de ${name.trim()}`;
 }
@@ -116,7 +183,7 @@ export function clabeSupport(clabeMasked: string): string {
   const last4 = clabeMasked.replace(/\D/g, "").slice(-4);
   return last4
     ? `Ya teníamos •••• ${last4}. Escríbela completa otra vez.`
-    : ALTA_COPY.clabe.support;
+    : stepCopy("clabe", null).support;
 }
 
 /** «Mariana Lozano» → «Mariana». */
@@ -139,9 +206,11 @@ export function stepError(step: FieldStep, form: AltaForm): string | null {
   switch (step) {
     case "name":
       return form.name.trim().length < 2 ? "Escribe tu nombre." : null;
+    case "kind":
+      return form.kind ? null : "Elige el que más se parezca a tu negocio.";
     case "clinic":
       return form.clinic.trim().length < 2
-        ? "Escribe el nombre del consultorio."
+        ? `Escribe el nombre de ${vocab(form.kind).place}.`
         : null;
     case "price": {
       const price = parsePesos(form.price);
@@ -205,6 +274,7 @@ export function draftBody(form: AltaForm): SignupInput {
   return {
     name: form.name.trim(),
     clinic: form.clinic.trim(),
+    ...(form.kind ? { specialty: businessOption(form.kind).specialty } : {}),
     priceMinor: parsePesos(form.price) ?? 0,
     ...depositBody(depositOf(form)),
     clabe: cleanClabe(form.clabe),
@@ -221,6 +291,7 @@ export function mergeDraft(form: AltaForm, draft: SignupDraft): AltaForm {
   return {
     ...form,
     name,
+    kind: form.kind ?? kindFromSpecialty(draft.specialty),
     clinic: form.clinic || draft.clinic,
     price: form.price || String(draft.priceMinor / 100),
     // Un borrador del servidor ya contestó el anticipo (lo manda al activar).
@@ -240,6 +311,7 @@ type Saved = Omit<AltaForm, "clabe">;
 export function saveAlta(form: AltaForm): void {
   const saved: Saved = {
     name: form.name,
+    kind: form.kind,
     clinic: form.clinic,
     price: form.price,
     deposit: form.deposit,
@@ -279,6 +351,7 @@ export function loadAlta(): AltaForm {
     return {
       ...EMPTY_ALTA,
       name: str(raw.name),
+      kind: isBusinessKind(raw.kind) ? raw.kind : null,
       clinic: str(raw.clinic),
       price: str(raw.price),
       deposit: loadDeposit(raw.deposit),

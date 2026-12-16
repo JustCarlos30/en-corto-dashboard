@@ -1,6 +1,6 @@
 // El anticipo en tres opciones: «No, que paguen todo», «Un porcentaje» (20,
 // 30, 50 % u otro de 1 a 90) y «Una cantidad fija» (menor que el precio).
-// Abajo, lo que verá su paciente en WhatsApp con el precio que ya escribió.
+// Abajo, lo que verá su cliente en WhatsApp con el precio que ya escribió.
 // Lo usan el alta (grande, un paso) y el perfil en Ajustes (compacto). La
 // lógica vive en lib/deposit.ts (la misma de la app móvil).
 import { useId, useState } from "react";
@@ -25,8 +25,8 @@ export function DepositPicker({
   value,
   onChange,
   priceMinor,
-  client = "paciente",
-  visit = "consulta",
+  client = "cliente",
+  visit = "cita",
   error,
   big = false,
   legend,

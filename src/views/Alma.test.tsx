@@ -53,7 +53,7 @@ describe("SoulForm", () => {
     );
     render(<SoulForm initial={BASE} onSave={onSave} />);
     await user.type(
-      screen.getByLabelText("Presentación del consultorio"),
+      screen.getByLabelText("Presentación de tu negocio"),
       "  Somos Nutrición Lozano  ",
     );
     await user.type(
@@ -110,7 +110,7 @@ describe("SoulForm", () => {
     const user = userEvent.setup();
     const onSave = vi.fn();
     render(<SoulForm initial={BASE} onSave={onSave} />);
-    const field = screen.getByLabelText("Presentación del consultorio");
+    const field = screen.getByLabelText("Presentación de tu negocio");
     await user.click(field);
     await user.paste("a".repeat(INTRODUCTION_MAX + 5));
     expect(screen.getByText(/pasa por 5 caracteres/)).toBeTruthy();
@@ -133,7 +133,7 @@ describe("El alma de tu equipo (con el simulador)", () => {
       }),
     ).toBeTruthy();
     const intro = (await screen.findByLabelText(
-      "Presentación del consultorio",
+      "Presentación de tu consultorio",
     )) as HTMLInputElement;
     expect(intro.value).toMatch(/Nutrición Lozano/);
     expect(
