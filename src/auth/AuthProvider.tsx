@@ -20,6 +20,7 @@ import {
   type LoginReturn,
   takeLoginReturn,
 } from "./google";
+import { rememberLanding } from "./landingGate";
 import { PASSWORD_OTHER, passwordFailureMessage } from "./password";
 
 export type AuthState =
@@ -181,6 +182,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [attempt]);
 
+  // Quien ya entró (o está dando de alta su cuenta) no vuelve a ver la landing
+  // al abrir /app/ en otra pestaña: va directo al login.
+  useEffect(() => {
+    if (state.status === "operator" || state.status === "signup")
+      rememberLanding();
+  }, [state.status]);
+
   useEffect(
     () =>
       runtime.onAuthLost(() => {
@@ -255,6 +263,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         }
         tokens.clear();
+        // Al cerrar sesión se queda en el login, no en la landing.
+        rememberLanding();
         setState({ status: "anon", notice: "Cerraste sesión." });
       },
       retry: () => {
