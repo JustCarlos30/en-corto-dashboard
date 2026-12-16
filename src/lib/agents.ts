@@ -138,15 +138,20 @@ export const AGENT_FOR_PAYMENT: AgentId = "banco";
 export const AGENT_FOR_CHAT: AgentId = "encorto";
 
 /**
- * Quién habla en un mensaje del chat: las respuestas son de En Corto; un
- * «¡Ya cayó!» es la confirmación del banco. Los mensajes de la operadora no
- * tienen rol.
+ * Quién habla en un mensaje del chat. Si el servidor dice quién lo firma
+ * (`agent`, D38: La Agenda, El Recordatorio…), ese; si no, las respuestas son
+ * de En Corto y un «¡Ya cayó!» es la confirmación del banco. Un rol que este
+ * cliente no conoce cae en la regla de siempre. Los mensajes de la operadora
+ * no tienen rol.
  */
 export function agentForChatMessage(message: {
   role: "operadora" | "asistente";
   text: string;
+  agent?: string;
 }): Agent | null {
   if (message.role !== "asistente") return null;
+  if (message.agent && Object.hasOwn(AGENTS, message.agent))
+    return AGENTS[message.agent as AgentId];
   return message.text.trimStart().startsWith("¡Ya cayó!")
     ? AGENTS[AGENT_FOR_PAYMENT]
     : AGENTS[AGENT_FOR_CHAT];

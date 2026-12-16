@@ -1113,6 +1113,15 @@ export interface components {
             /** @enum {string} */
             channel: "whatsapp" | "app";
             text: string;
+            /**
+             * @description Quién del equipo firma el mensaje (D38). Solo en mensajes del
+             *     asistente que mandó el worker por su cuenta: `agenda` (la cita
+             *     confirmada quedó en el calendario) y `recordatorio` (aviso de
+             *     cita sin confirmar). Sin él, el cliente firma como hasta ahora:
+             *     «¡Ya cayó!» es de El Banco y lo demás de En Corto.
+             * @enum {string}
+             */
+            agent?: "encorto" | "agenda" | "quien" | "memoria" | "banco" | "recordatorio";
             planId?: string;
             /**
              * @description Solo mensajes de la operadora desde la app.
